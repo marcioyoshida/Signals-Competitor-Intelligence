@@ -1,0 +1,3433 @@
+{
+ "schema": "onca/distress-labels-m0/v1",
+ "issue": 397,
+ "built_on": "2026-11-29",
+ "since": "2010-01-01",
+ "go_rule": ">= 30 positive institution-events with COSIF history",
+ "source": {
+  "register": "https://www.bcb.gov.br/api/servico/sitebcb/regime_resolucao_ativo?filtro=(Situacao%20ne%20%27Ativo%27)",
+  "active": "https://www.bcb.gov.br/api/servico/sitebcb/regime_resolucao_ativo?filtro=(Situacao%20eq%20%27Ativo%27)",
+  "detail": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador={id}",
+  "cosif": "https://www.bcb.gov.br/content/estabilidadefinanceira/cosif/Bancos/201012BANCOS.ZIP"
+ },
+ "regime_records": 827,
+ "counts": {
+  "bank_file": {
+   "institution_events": 16,
+   "independent_episodes": 10
+  },
+  "credit_institutions": {
+   "institution_events": 29,
+   "independent_episodes": 22
+  },
+  "any_cosif": {
+   "institution_events": 70,
+   "independent_episodes": 44
+  },
+  "all_events": 117
+ },
+ "episodes": {
+  "bank_file": [
+   {
+    "date": "2011-04-28",
+    "members": [
+     "43717511"
+    ]
+   },
+   {
+    "date": "2012-06-04",
+    "members": [
+     "62136254"
+    ]
+   },
+   {
+    "date": "2012-09-14",
+    "members": [
+     "33876475"
+    ]
+   },
+   {
+    "date": "2012-10-19",
+    "members": [
+     "32254138"
+    ]
+   },
+   {
+    "date": "2013-08-02",
+    "members": [
+     "10995587",
+     "32173023",
+     "33074683",
+     "33124959"
+    ]
+   },
+   {
+    "date": "2015-08-13",
+    "members": [
+     "27937333"
+    ]
+   },
+   {
+    "date": "2016-01-08",
+    "members": [
+     "09391857"
+    ]
+   },
+   {
+    "date": "2018-05-04",
+    "members": [
+     "00253448"
+    ]
+   },
+   {
+    "date": "2025-11-18",
+    "members": [
+     "09526594",
+     "33923798",
+     "58497702",
+     "33884941"
+    ]
+   },
+   {
+    "date": "2026-02-18",
+    "members": [
+     "61024352"
+    ]
+   }
+  ],
+  "credit_institutions": [
+   {
+    "date": "2011-04-28",
+    "members": [
+     "43717511"
+    ]
+   },
+   {
+    "date": "2011-09-15",
+    "members": [
+     "01432688"
+    ]
+   },
+   {
+    "date": "2011-12-02",
+    "members": [
+     "03456984"
+    ]
+   },
+   {
+    "date": "2012-06-04",
+    "members": [
+     "62136254"
+    ]
+   },
+   {
+    "date": "2012-09-14",
+    "members": [
+     "33876475"
+    ]
+   },
+   {
+    "date": "2012-10-19",
+    "members": [
+     "32254138"
+    ]
+   },
+   {
+    "date": "2013-01-17",
+    "members": [
+     "07311814"
+    ]
+   },
+   {
+    "date": "2013-08-02",
+    "members": [
+     "10995587",
+     "32173023",
+     "33074683",
+     "33124959"
+    ]
+   },
+   {
+    "date": "2014-07-25",
+    "members": [
+     "10494944"
+    ]
+   },
+   {
+    "date": "2015-08-13",
+    "members": [
+     "27937333"
+    ]
+   },
+   {
+    "date": "2016-01-08",
+    "members": [
+     "09391857"
+    ]
+   },
+   {
+    "date": "2018-05-04",
+    "members": [
+     "00253448"
+    ]
+   },
+   {
+    "date": "2018-05-22",
+    "members": [
+     "10372647"
+    ]
+   },
+   {
+    "date": "2020-02-13",
+    "members": [
+     "27406222"
+    ]
+   },
+   {
+    "date": "2021-03-11",
+    "members": [
+     "10694628"
+    ]
+   },
+   {
+    "date": "2023-02-15",
+    "members": [
+     "01800019",
+     "12865507"
+    ]
+   },
+   {
+    "date": "2025-11-18",
+    "members": [
+     "09526594",
+     "33923798",
+     "58497702",
+     "33884941"
+    ]
+   },
+   {
+    "date": "2026-01-21",
+    "members": [
+     "23862762"
+    ]
+   },
+   {
+    "date": "2026-02-18",
+    "members": [
+     "61024352"
+    ]
+   },
+   {
+    "date": "2026-03-11",
+    "members": [
+     "48430050"
+    ]
+   },
+   {
+    "date": "2026-03-27",
+    "members": [
+     "39416705"
+    ]
+   },
+   {
+    "date": "2026-08-14",
+    "members": [
+     "34991938"
+    ]
+   }
+  ]
+ },
+ "events": [
+  {
+   "cnpj8": "45793684",
+   "name": "CONSORCIO FIORELLI ADMINISTRACAO DE BENS S/C LTDA",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2010-03-11",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2010-03-11",
+     "end": "2013-06-19",
+     "act": "Ato do Presidente Nº 1167, de 11/03/2010",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1167%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1820"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    200906,
+    200912
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "48699607",
+   "name": "GUARUJÁ VEÍCULOS ADMINISTRADORA DE CONSÓRCIOS LTDA",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2010-08-12",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2010-08-12",
+     "end": "2020-01-21",
+     "act": "Ato do Presidente Nº 1171, de 12/08/2010",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1171",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1840"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    200912,
+    201006
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "81161531",
+   "name": "REGATA ADMINISTRADORA DE CONSORCIOS S/C LTDA",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2010-08-12",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2010-08-12",
+     "end": "2012-10-31",
+     "act": "Ato do Presidente Nº 1172, de 12/08/2010",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1172",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1841"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    200912,
+    201006
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "27148394",
+   "name": "LIBRA ADMINISTRADORA DE CONSORCIOS LTDA",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2010-09-03",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2010-09-03",
+     "end": "2014-10-30",
+     "act": "Ato do Presidente Nº 1176, de 03/09/2010",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1176",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1843"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    200912,
+    201006
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "37622206",
+   "name": "CONFIANÇA ADMINISTRADORA DE CONSÓRCIO LTDA",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2011-02-17",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2011-02-17",
+     "end": "2016-05-24",
+     "act": "Ato do Presidente Nº 1180, de 17/02/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1180",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1861"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201006,
+    201012
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "44495851",
+   "name": "TEVECAR ADMINISTRAÇÃO LTDA.",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2011-02-17",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2011-02-17",
+     "end": "2012-07-27",
+     "act": "Ato do Presidente Nº 1181, de 17/02/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1181",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1862"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201006,
+    201012
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "67212035",
+   "name": "BANCOM SOCIEDADE CORRETORA DE CAMBIO S.A",
+   "segment": "Sociedade Corretora de Câmbio",
+   "event_date": "2011-02-17",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2011-02-17",
+     "end": "2012-10-03",
+     "act": "Ato do Presidente Nº 1179, de 17/02/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1179",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1860"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201006,
+    201012
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "00861397",
+   "name": "ATRIUM PARTICIPACOES, CONSULTORIA E ADMINISTRACAO LTDA.",
+   "segment": "Outras Empresas",
+   "event_date": "2011-03-04",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2011-03-04",
+     "end": "2012-07-25",
+     "act": "Ato do Presidente Nº 1183, de 04/03/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1183%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1881"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201006,
+    201012
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "62122718",
+   "name": "ATRIUM S/A DISTRIBUIDORA DE TÍTULOS E VALORES MOBILIÁRIOS",
+   "segment": "Sociedade Distribuidora de TVM",
+   "event_date": "2011-03-04",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2011-03-04",
+     "end": "2012-07-25",
+     "act": "Ato do Presidente Nº 1182, de 04/03/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1182%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1880"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201006,
+    201012
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "00065180",
+   "name": "MORADA ADMINISTRADORA DE CARTOES DE CREDITO LTDA",
+   "segment": "Outras Empresas",
+   "event_date": "2011-04-28",
+   "first_kind": "intervencao",
+   "chain": [
+    {
+     "kind": "intervencao",
+     "start": "2011-04-28",
+     "end": "2011-10-25",
+     "act": "Ato do Presidente Nº 1187, de 28/04/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1187",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1920"
+    },
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2011-10-25",
+     "end": "2015-09-03",
+     "act": "Ato do Presidente Nº 1207, de 25/10/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1207",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1982"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201006,
+    201012
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "27839869",
+   "name": "MORADA INFORMATICA E SERVICOS TECNICOS LTDA",
+   "segment": "Outras Empresas",
+   "event_date": "2011-04-28",
+   "first_kind": "intervencao",
+   "chain": [
+    {
+     "kind": "intervencao",
+     "start": "2011-04-28",
+     "end": "2011-10-25",
+     "act": "Ato do Presidente Nº 1188, de 28/04/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1188",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1902"
+    },
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2011-10-25",
+     "end": "2015-09-03",
+     "act": "Ato do Presidente Nº 1208, de 25/10/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1208",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1983"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201006,
+    201012
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "33933789",
+   "name": "MORADA VIAGENS E TURISMO LTDA",
+   "segment": "Outras Empresas",
+   "event_date": "2011-04-28",
+   "first_kind": "intervencao",
+   "chain": [
+    {
+     "kind": "intervencao",
+     "start": "2011-04-28",
+     "end": "2011-10-25",
+     "act": "Ato do Presidente Nº 1186, de 28/04/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1186",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1901"
+    },
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2011-10-25",
+     "end": "2015-09-03",
+     "act": "Ato do Presidente Nº 1206, de 25/10/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1206",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1981"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201006,
+    201012
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "43717511",
+   "name": "BANCO MORADA S.A",
+   "segment": "Banco Múltiplo",
+   "event_date": "2011-04-28",
+   "first_kind": "intervencao",
+   "chain": [
+    {
+     "kind": "intervencao",
+     "start": "2011-04-28",
+     "end": "2011-10-25",
+     "act": "Ato do Presidente Nº 1185, de 28/04/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1185",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1900"
+    },
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2011-10-25",
+     "end": "2015-09-03",
+     "act": "Ato do Presidente Nº 1205, de 25/10/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1205",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1980"
+    }
+   ],
+   "cosif": [
+    "B"
+   ],
+   "cosif_snapshots": [
+    201006,
+    201012
+   ],
+   "credit": true,
+   "bank": true
+  },
+  {
+   "cnpj8": "36946317",
+   "name": "COOPERATIVA DE CREDITO RURAL DO PANTANAL",
+   "segment": "Cooperativa de Crédito",
+   "event_date": "2011-06-29",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2011-06-29",
+     "end": "2018-01-17",
+     "act": "Ato do Presidente Nº 1197, de 29/06/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1197",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1940"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201006,
+    201012
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "33739715",
+   "name": "EQUIPE S/A DISTRIBUIDORA DE TÍTULOS E VALORES MOBILIÁRIOS",
+   "segment": "Sociedade Distribuidora de TVM",
+   "event_date": "2011-08-24",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2011-08-24",
+     "end": "2014-06-25",
+     "act": "Ato do Presidente Nº 1198, de 24/08/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1198",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1960"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201012,
+    201106
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "01432688",
+   "name": "OBOE CREDITO, FINANCIAMENTO E INVESTIMENTO S.A.",
+   "segment": "Sociedade de Crédito, Financiamento e Investimento",
+   "event_date": "2011-09-15",
+   "first_kind": "intervencao",
+   "chain": [
+    {
+     "kind": "intervencao",
+     "start": "2011-09-15",
+     "end": "2012-02-09",
+     "act": "Ato do Presidente Nº 1201, de 15/09/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1201",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1963"
+    },
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2012-02-09",
+     "end": "2014-01-31",
+     "act": "Ato do Presidente Nº 1211, de 09/02/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1211%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2020"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201012,
+    201106
+   ],
+   "credit": true,
+   "bank": false
+  },
+  {
+   "cnpj8": "01581283",
+   "name": "OBOE DISTRIBUIDORA DE TITULOS E VALORES MOBILIARIOS S.A.",
+   "segment": "Sociedade Distribuidora de TVM",
+   "event_date": "2011-09-15",
+   "first_kind": "intervencao",
+   "chain": [
+    {
+     "kind": "intervencao",
+     "start": "2011-09-15",
+     "end": "2012-02-09",
+     "act": "Ato do Presidente Nº 1202, de 15/09/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1202",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1964"
+    },
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2012-02-09",
+     "end": "2014-01-31",
+     "act": "Ato do Presidente Nº 1212, de 09/02/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1212%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2023"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201012,
+    201106
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "09135516",
+   "name": "CIA INVESTIMENTO OBOE",
+   "segment": "Outras Empresas",
+   "event_date": "2011-09-15",
+   "first_kind": "intervencao",
+   "chain": [
+    {
+     "kind": "intervencao",
+     "start": "2011-09-15",
+     "end": "2012-02-09",
+     "act": "Ato do Presidente Nº 1204, de 15/09/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1204",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1966"
+    },
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2012-02-09",
+     "end": "2014-01-31",
+     "act": "Ato do Presidente Nº 1214, de 09/02/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1214%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2021"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201012,
+    201106
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "22981286",
+   "name": "MARCOS MARCELINO ADMINISTRADORA DE CONSÓRCIOS S/S LTDA",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2011-09-15",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2011-09-15",
+     "end": "2013-09-18",
+     "act": "Ato do Presidente Nº 1200, de 15/09/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1200",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1962"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201012,
+    201106
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "35222090",
+   "name": "OBOE TECNOLOGIA E SERVICOS FINANCEIROS S.A",
+   "segment": "Outras Empresas",
+   "event_date": "2011-09-15",
+   "first_kind": "intervencao",
+   "chain": [
+    {
+     "kind": "intervencao",
+     "start": "2011-09-15",
+     "end": "2012-02-09",
+     "act": "Ato do Presidente Nº 1203, de 15/09/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1203",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1965"
+    },
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2012-02-09",
+     "end": "2014-01-31",
+     "act": "Ato do Presidente Nº 1213, de 09/02/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1213%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2022"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201012,
+    201106
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "64476807",
+   "name": "MOTOMAX ADMINISTRADORA DE CONSÓRCIOS LTDA",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2011-09-15",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2011-09-15",
+     "end": "2014-03-05",
+     "act": "Ato do Presidente Nº 1199, de 15/09/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1199",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1961"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201012,
+    201106
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "03456984",
+   "name": "RÓTULA S/A CRÉDITO, FINANCIAMENTO E INVESTIMENTOS",
+   "segment": "Sociedade de Crédito, Financiamento e Investimento",
+   "event_date": "2011-12-02",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2011-12-02",
+     "end": "2015-09-03",
+     "act": "Ato do Presidente Nº 1210, de 02/12/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1210",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2001"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201012,
+    201106
+   ],
+   "credit": true,
+   "bank": false
+  },
+  {
+   "cnpj8": "61822052",
+   "name": "SAO PAULO CORRETORA DE VALORES LTDA",
+   "segment": "Sociedade Corretora de TVM",
+   "event_date": "2011-12-02",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2011-12-02",
+     "end": "2013-07-23",
+     "act": "Ato do Presidente Nº 1209, de 02/12/2011",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1209",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2000"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201012,
+    201106
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "86927324",
+   "name": "COOPERATIVA DE CRÉDITO RURAL DE RIO BONITO LTDA.",
+   "segment": "Cooperativa de Crédito",
+   "event_date": "2012-03-15",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2012-03-15",
+     "end": "2017-05-23",
+     "act": "Ato do Presidente Nº 1215, de 15/03/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1215%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2040"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201106,
+    201112
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "04169504",
+   "name": "CRUZEIRO DO SUL S.A. CORRETORA DE VALORES E MERCADORIAS",
+   "segment": "Sociedade Corretora de TVM",
+   "event_date": "2012-06-04",
+   "first_kind": "raet",
+   "chain": [
+    {
+     "kind": "raet",
+     "start": "2012-06-04",
+     "end": "2012-09-14",
+     "act": "Ato do Presidente Nº 1219, de 04/06/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1219%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2062"
+    },
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2012-09-14",
+     "end": "2015-09-03",
+     "act": "Ato do Presidente Nº 1232, de 14/09/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1232%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2102"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201106,
+    201112
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "06227606",
+   "name": "CRUZEIRO DO SUL S.A. - COMPANHIA SECURITIZADORA DE CREDITOS FINANCEIROS",
+   "segment": "Outras Empresas",
+   "event_date": "2012-06-04",
+   "first_kind": "raet",
+   "chain": [
+    {
+     "kind": "raet",
+     "start": "2012-06-04",
+     "end": "2012-09-14",
+     "act": "Ato do Presidente Nº 1221, de 04/06/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1221%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2064"
+    },
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2012-09-14",
+     "end": "2015-09-03",
+     "act": "Ato do Presidente Nº 1234, de 14/09/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1234%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2104"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201106,
+    201112
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "13225116",
+   "name": "CRUZEIRO DO SUL HOLDING FINANCEIRA SA",
+   "segment": "Outras Empresas",
+   "event_date": "2012-06-04",
+   "first_kind": "raet",
+   "chain": [
+    {
+     "kind": "raet",
+     "start": "2012-06-04",
+     "end": "2012-09-14",
+     "act": "Ato do Presidente Nº 1218, de 04/06/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1218%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2061"
+    },
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2012-09-14",
+     "end": "2015-09-03",
+     "act": "Ato do Presidente Nº 1231, de 14/09/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1231%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2101"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201106,
+    201112
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "62136254",
+   "name": "BANCO CRUZEIRO DO SUL S.A.",
+   "segment": "Banco Múltiplo",
+   "event_date": "2012-06-04",
+   "first_kind": "raet",
+   "chain": [
+    {
+     "kind": "raet",
+     "start": "2012-06-04",
+     "end": "2012-09-14",
+     "act": "Ato do Presidente Nº 1217, de 04/06/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1217%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2060"
+    },
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2012-09-14",
+     "end": "2015-09-03",
+     "act": "Ato do Presidente Nº 1230, de 14/09/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1230%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2100"
+    }
+   ],
+   "cosif": [
+    "B"
+   ],
+   "cosif_snapshots": [
+    201106,
+    201112
+   ],
+   "credit": true,
+   "bank": true
+  },
+  {
+   "cnpj8": "62382908",
+   "name": "CRUZEIRO DO SUL S.A. DISTRIBUIDORA DE TÍTULOS E VALORES MOBILIÁRIOS",
+   "segment": "Sociedade Distribuidora de TVM",
+   "event_date": "2012-06-04",
+   "first_kind": "raet",
+   "chain": [
+    {
+     "kind": "raet",
+     "start": "2012-06-04",
+     "end": "2012-09-14",
+     "act": "Ato do Presidente Nº 1220, de 04/06/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1220%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2063"
+    },
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2012-09-14",
+     "end": "2015-09-03",
+     "act": "Ato do Presidente Nº 1233, de 14/09/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1233%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2103"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201106,
+    201112
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "68726611",
+   "name": "QUANTIA DISTRIBUIDORA DE TITULOS E VALORES MOBILIARIOS LTDA",
+   "segment": "Sociedade Distribuidora de TVM",
+   "event_date": "2012-08-09",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2012-08-09",
+     "end": "2013-12-13",
+     "act": "Ato do Presidente Nº 1228, de 09/08/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1228%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2080"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201112,
+    201206
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "92885631",
+   "name": "DIFERENCIAL CORRETORA DE TITULOS E VALORES MOBILIARIOS S.A",
+   "segment": "Sociedade Corretora de TVM",
+   "event_date": "2012-08-09",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2012-08-09",
+     "end": "2015-01-28",
+     "act": "Ato do Presidente Nº 1229, de 09/08/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1229%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2081"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201112,
+    201206
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "33876475",
+   "name": "BANCO PROSPER S.A.",
+   "segment": "Banco Múltiplo",
+   "event_date": "2012-09-14",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2012-09-14",
+     "end": "2016-01-06",
+     "act": "Ato do Presidente Nº 1235, de 14/09/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1235%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2082"
+    }
+   ],
+   "cosif": [
+    "B"
+   ],
+   "cosif_snapshots": [
+    201112,
+    201206
+   ],
+   "credit": true,
+   "bank": true
+  },
+  {
+   "cnpj8": "05950221",
+   "name": "COOPERATIVA DE ECONOMIA E CRÉDITO MÚTUO DOS TRABALHADORES METRO-FERROVIÁRIOS E AEROVIÁRIOS DE PORTO ALEGRE E REGIÃO",
+   "segment": "Cooperativa de Crédito",
+   "event_date": "2012-09-27",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2012-09-27",
+     "end": "2014-10-30",
+     "act": "Ato do Presidente Nº 1236, de 27/09/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1236%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2105"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201112,
+    201206
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "32254138",
+   "name": "BANCO BVA S.A.",
+   "segment": "Banco Múltiplo",
+   "event_date": "2012-10-19",
+   "first_kind": "intervencao",
+   "chain": [
+    {
+     "kind": "intervencao",
+     "start": "2012-10-19",
+     "end": "2013-06-19",
+     "act": "Ato do Presidente Nº 1238, de 19/10/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1238%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2120"
+    },
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2013-06-19",
+     "end": "2014-10-15",
+     "act": "Ato do Presidente Nº 1251, de 19/06/2013",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1251%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2200"
+    }
+   ],
+   "cosif": [
+    "B"
+   ],
+   "cosif_snapshots": [
+    201112,
+    201206
+   ],
+   "credit": true,
+   "bank": true
+  },
+  {
+   "cnpj8": "04430100",
+   "name": "COOPERATIVA DE CRÉDITO RURAL DO LITORAL VALE DO ITAJAÍ E NORTE CATARINENSE - CREDIALVES",
+   "segment": "Cooperativa de Crédito",
+   "event_date": "2012-12-06",
+   "first_kind": "intervencao",
+   "chain": [
+    {
+     "kind": "intervencao",
+     "start": "2012-12-06",
+     "end": "2013-12-06",
+     "act": "Ato do Presidente Nº 1240, de 06/12/2012",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1240%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2140"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201112,
+    201206
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "07311814",
+   "name": "TERRA CIA DE CREDITO IMOBILIARIO",
+   "segment": "Sociedade de Crédito Imobiliário - Repassadora",
+   "event_date": "2013-01-17",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2013-01-17",
+     "end": "2014-08-26",
+     "act": "Ato do Presidente Nº 1241, de 17/01/2013",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1241%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2141"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201206,
+    201212
+   ],
+   "credit": true,
+   "bank": false
+  },
+  {
+   "cnpj8": "55489553",
+   "name": "CONSAVEL ADMINISTRADORA DE CONSORCIOS LTDA",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2013-02-07",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2013-02-07",
+     "end": "2014-12-10",
+     "act": "Ato do Presidente Nº 1242, de 07/02/2013",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1242%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2161"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201206,
+    201212
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "81246688",
+   "name": "DJC ADMINISTRADORA DE CONSÓRCIOS LTDA",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2013-02-07",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2013-02-07",
+     "end": "2015-10-27",
+     "act": "Ato do Presidente Nº 1243, de 07/02/2013",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1243%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2160"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201206,
+    201212
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "04428988",
+   "name": "UNÂNIME - COOPERATIVA DE ECONOMIA E CRÉDITO MÚTUO DOS SERVIDORES PÚBLICOS DO PODER EXECUTIVO DO ESTADO DO CEARÁ, NA REGIÃO METROPOLITANA DE FORTALEZA LTDA.",
+   "segment": "Cooperativa de Crédito",
+   "event_date": "2013-03-08",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2013-03-08",
+     "end": "2015-01-28",
+     "act": "Ato do Presidente Nº 1244, de 08/03/2013",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1244%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2180"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201206,
+    201212
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "10995587",
+   "name": "BANCO SIMPLES S.A.",
+   "segment": "Banco Múltiplo",
+   "event_date": "2013-08-02",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2013-08-02",
+     "end": "2020-09-30",
+     "act": "Ato do Presidente Nº 1259, de 02/08/2013",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1259%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2203"
+    }
+   ],
+   "cosif": [
+    "B"
+   ],
+   "cosif_snapshots": [
+    201212,
+    201306
+   ],
+   "credit": true,
+   "bank": true
+  },
+  {
+   "cnpj8": "17360777",
+   "name": "RURAL DISTRIBUIDORA DE TITULOS E VALORES MOBILIARIOS S/A",
+   "segment": "Sociedade Distribuidora de TVM",
+   "event_date": "2013-08-02",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2013-08-02",
+     "end": "2017-06-07",
+     "act": "Ato do Presidente Nº 1260, de 02/08/2013",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1260%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2204"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201212,
+    201306
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "32173023",
+   "name": "BANCO RURAL DE INVESTIMENTOS S/A",
+   "segment": "Banco de Investimento",
+   "event_date": "2013-08-02",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2013-08-02",
+     "end": "2021-01-21",
+     "act": "Ato do Presidente Nº 1257, de 02/08/2013",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1257%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2202"
+    }
+   ],
+   "cosif": [
+    "B"
+   ],
+   "cosif_snapshots": [
+    201212,
+    201306
+   ],
+   "credit": true,
+   "bank": true
+  },
+  {
+   "cnpj8": "33074683",
+   "name": "BANCO MAIS S.A.",
+   "segment": "Banco Múltiplo",
+   "event_date": "2013-08-02",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2013-08-02",
+     "end": "2021-12-09",
+     "act": "Ato do Presidente Nº 1258, de 02/08/2013",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1258",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2205"
+    }
+   ],
+   "cosif": [
+    "B"
+   ],
+   "cosif_snapshots": [
+    201212,
+    201306
+   ],
+   "credit": true,
+   "bank": true
+  },
+  {
+   "cnpj8": "33124959",
+   "name": "BANCO RURAL S.A.",
+   "segment": "Banco Múltiplo",
+   "event_date": "2013-08-02",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2013-08-02",
+     "end": null,
+     "act": "Ato do Presidente Nº 1256, de 02/08/2013",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1256",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2201"
+    }
+   ],
+   "cosif": [
+    "B"
+   ],
+   "cosif_snapshots": [
+    201212,
+    201306
+   ],
+   "credit": true,
+   "bank": true
+  },
+  {
+   "cnpj8": "07042196",
+   "name": "UNIVERSICRED COOPERATIVA DE ECONOMIA E CREDITO MUTUO DOS EMPREGADOS DA ASOEC - ASSOCIACAO SALGADO DE OLIVEIRA",
+   "segment": "Cooperativa de Crédito",
+   "event_date": "2013-10-24",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2013-10-24",
+     "end": "2020-03-30",
+     "act": "Ato do Presidente Nº 1262, de 24/10/2013",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1262%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2220"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201212,
+    201306
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "92005685",
+   "name": "LC ADMINISTRADORA DE CONSORCIOS LTDA",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2014-01-29",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2014-01-29",
+     "end": "2015-04-22",
+     "act": "Ato do Presidente Nº 1267, de 29/01/2014",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1267%20%20%20%20%20%20%20%20",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2240"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201306,
+    201312
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "36031169",
+   "name": "VILA VELHA ADMINISTRADORA DE CONSÓRCIOS LTDA.",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2014-06-05",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2014-06-05",
+     "end": "2017-06-07",
+     "act": "Ato do Presidente Nº 1271, de 05/06/2014",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1271",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100002"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201306,
+    201312
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "10494944",
+   "name": "AJB CRED SOCIEDADE DE CRÉDITO AO MICROEMPREENDEDOR E À EMPRESA DE PEQUENO PORTE LTDA.",
+   "segment": "Sociedade de Crédito ao Microempreendedor",
+   "event_date": "2014-07-25",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2014-07-25",
+     "end": "2015-12-15",
+     "act": "Ato do Presidente Nº 1274, de 25/07/2014",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1274",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100040"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201312,
+    201406
+   ],
+   "credit": true,
+   "bank": false
+  },
+  {
+   "cnpj8": "51260933",
+   "name": "GUARUMOTO ADMINISTRACAO DE CONSORCIOS S/C LTDA",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2014-07-25",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2014-07-25",
+     "end": "2016-09-06",
+     "act": "Ato do Presidente Nº 1273, de 25/07/2014",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1273",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100041"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201312,
+    201406
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "17312786",
+   "name": "CORVAL CORRETORA DE VALORES MOBILIARIOS S A",
+   "segment": "Sociedade Corretora de TVM",
+   "event_date": "2014-09-11",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2014-09-11",
+     "end": "2017-06-12",
+     "act": "Ato do Presidente Nº 1278, de 11/09/2014",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1278",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100060"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201312,
+    201406
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "10838114",
+   "name": "DISTRI-CASH DISTRIBUIDORA DE TÍTULOS E VALORES MOBILIÁRIOS S.A.",
+   "segment": "Sociedade Distribuidora de TVM",
+   "event_date": "2014-10-29",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2014-10-29",
+     "end": "2016-12-27",
+     "act": "Ato do Presidente Nº 1280, de 29/10/2014",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1280",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100080"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201312,
+    201406
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "34562942",
+   "name": "FLUXO CORRETORA DE CÂMBIO S.A.",
+   "segment": "Sociedade Corretora de Câmbio",
+   "event_date": "2014-12-17",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2014-12-17",
+     "end": "2016-08-10",
+     "act": "Ato do Presidente Nº 1284, de 17/12/2014",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1284",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100087"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201312,
+    201406
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "25529983",
+   "name": "DN ADMINISTRADORA DE CONSÓRCIOS LTDA",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2015-01-21",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2015-01-21",
+     "end": "2015-12-15",
+     "act": "Ato do Presidente Nº 1289, de 21/01/2015",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1289",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100088"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201406,
+    201412
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "27937333",
+   "name": "BANCO BRJ S.A.",
+   "segment": "Banco Múltiplo",
+   "event_date": "2015-08-13",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2015-08-13",
+     "end": "2017-10-17",
+     "act": "Ato do Presidente Nº 1296, de 13/08/2015",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1296",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100100"
+    }
+   ],
+   "cosif": [
+    "B"
+   ],
+   "cosif_snapshots": [
+    201412,
+    201506
+   ],
+   "credit": true,
+   "bank": true
+  },
+  {
+   "cnpj8": "06917793",
+   "name": "PREVIBANK S.A. DISTRIBUIDORA DE TÍTULOS E VALORES MOBILIÁRIOS",
+   "segment": "Sociedade Distribuidora de TVM",
+   "event_date": "2015-10-07",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2015-10-07",
+     "end": "2016-09-21",
+     "act": "Ato do Presidente Nº 1307, de 07/10/2015",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1307",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100123"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201412,
+    201506
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "15230501",
+   "name": "CATEDRAL CORRETORA DE CÂMBIO E TÍTULOS MOBILIÁRIOS LTDA.",
+   "segment": "Sociedade Corretora de TVM",
+   "event_date": "2015-10-07",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2015-10-07",
+     "end": "2016-09-06",
+     "act": "Ato do Presidente Nº 1305, de 07/10/2015",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1305",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100121"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201412,
+    201506
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "19878228",
+   "name": "TITUR CORRETORA DE CÂMBIO LTDA.",
+   "segment": "Sociedade Corretora de Câmbio",
+   "event_date": "2015-10-07",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2015-10-07",
+     "end": "2016-07-21",
+     "act": "Ato do Presidente Nº 1308, de 07/10/2015",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1308",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100124"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201412,
+    201506
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "35602606",
+   "name": "MIDAS SOCIEDADE CORRETORA DE CÂMBIO S.A.",
+   "segment": "Sociedade Corretora de Câmbio",
+   "event_date": "2015-10-07",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2015-10-07",
+     "end": "2017-06-19",
+     "act": "Ato do Presidente Nº 1306, de 07/10/2015",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1306",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100122"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201412,
+    201506
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "69251239",
+   "name": "PIONEER CORRETORA DE CAMBIO LTDA",
+   "segment": "Sociedade Corretora de Câmbio",
+   "event_date": "2015-10-07",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2015-10-07",
+     "end": "2016-10-21",
+     "act": "Ato do Presidente Nº 1304, de 07/10/2015",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1304",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100120"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201412,
+    201506
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "43653450",
+   "name": "MOEDA SOCIEDADE CORRETORA DE CÂMBIO LTDA.",
+   "segment": "Sociedade Corretora de Câmbio",
+   "event_date": "2015-12-18",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2015-12-18",
+     "end": "2016-11-18",
+     "act": "Ato do Presidente Nº 1315, de 18/12/2015",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1315",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100143"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201412,
+    201506
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "74451022",
+   "name": "TOV CORRETORA DE CÂMBIO, TÍTULOS E VALORES MOBILIÁRIOS LTDA",
+   "segment": "Sociedade Corretora de TVM",
+   "event_date": "2016-01-07",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2016-01-07",
+     "end": "2017-10-05",
+     "act": "Ato do Presidente Nº 1318, de 07/01/2016",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1318",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100145"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201506,
+    201512
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "09391857",
+   "name": "BANCO AZTECA DO BRASIL S.A.",
+   "segment": "Banco Múltiplo",
+   "event_date": "2016-01-08",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2016-01-08",
+     "end": "2018-11-07",
+     "act": "Ato do Presidente Nº 1319, de 08/01/2016",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1319",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100146"
+    }
+   ],
+   "cosif": [
+    "B"
+   ],
+   "cosif_snapshots": [
+    201506,
+    201512
+   ],
+   "credit": true,
+   "bank": true
+  },
+  {
+   "cnpj8": "69273308",
+   "name": "AGRABEN ADMINISTRADORA DE CONSÓRCIOS LTDA.",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2016-02-05",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2016-02-05",
+     "end": "2019-02-27",
+     "act": "Ato do Presidente Nº 1320, de 05/02/2016",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1320",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100147"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201506,
+    201512
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "74073974",
+   "name": "ESTRATEGIA INVESTIMENTOS S.A.- CORRETORA DE VALORES E CAMBIO",
+   "segment": "Sociedade Corretora de TVM",
+   "event_date": "2016-05-05",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2016-05-05",
+     "end": "2018-02-21",
+     "act": "Ato do Presidente Nº 1321, de 05/05/2016",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1321",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100160"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201506,
+    201512
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "01869822",
+   "name": "COOPERATIVA DE CREDITO RURAL HORIZONTES NOVOS DE NOVO SARANDI-CREHNOR SARANDI",
+   "segment": "Cooperativa de Crédito",
+   "event_date": "2017-03-24",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2017-03-24",
+     "end": "2017-12-22",
+     "act": "Ato do Presidente Nº 1330, de 24/03/2017",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1330",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100180"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201606,
+    201612
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "03882245",
+   "name": "ALPES CORRETORA DE CÂMBIO, TITULOS E VALORES MOBILIÁRIOS LTDA",
+   "segment": "Sociedade Corretora de TVM",
+   "event_date": "2017-07-05",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2017-07-05",
+     "end": "2018-09-19",
+     "act": "Ato do Presidente Nº 1331, de 05/07/2017",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1331",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100200"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201612,
+    201706
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "67391821",
+   "name": "S. HAYATA CORRETORA DE CÂMBIO S.A.",
+   "segment": "Sociedade Corretora de Câmbio",
+   "event_date": "2017-11-10",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2017-11-10",
+     "end": "2019-03-12",
+     "act": "Ato do Presidente Nº 1334, de 10/11/2017",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1334",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100220"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201612,
+    201706
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "02191265",
+   "name": "COOPERATIVA DE CRÉDITO MÚTUO DOS SERVIDORES PÚBLICOS MUNICIPAIS DO MUNICÍPIO DE BAURU - CREDISERV",
+   "segment": "Cooperativa de Crédito",
+   "event_date": "2018-01-18",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2018-01-18",
+     "end": "2018-08-08",
+     "act": "Ato do Presidente Nº 1335, de 18/01/2018",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1335",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100240"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201706,
+    201712
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "00253448",
+   "name": "BANCO NEON S.A.",
+   "segment": "Banco Comercial",
+   "event_date": "2018-05-04",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2018-05-04",
+     "end": "2019-12-04",
+     "act": "Ato do Presidente Nº 1336, de 04/05/2018",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1336",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100260"
+    }
+   ],
+   "cosif": [
+    "B"
+   ],
+   "cosif_snapshots": [
+    201706,
+    201712
+   ],
+   "credit": true,
+   "bank": true
+  },
+  {
+   "cnpj8": "10372647",
+   "name": "DOMUS COMPANHIA HIPOTECÁRIA",
+   "segment": "Companhia Hipotecária",
+   "event_date": "2018-05-22",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2018-05-22",
+     "end": "2022-05-27",
+     "act": "Ato do Presidente Nº 1338, de 22/05/2018",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1338",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100262"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201706,
+    201712
+   ],
+   "credit": true,
+   "bank": false
+  },
+  {
+   "cnpj8": "33918160",
+   "name": "GRADUAL CORRETORA DE CÂMBIO, TÍTULOS E VALORES MOBILIÁRIOS S.A.",
+   "segment": "Sociedade Corretora de TVM",
+   "event_date": "2018-05-22",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2018-05-22",
+     "end": "2019-07-24",
+     "act": "Ato do Presidente Nº 1337, de 22/05/2018",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1337",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100261"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201706,
+    201712
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "00315406",
+   "name": "COOPERATIVA DE CRÉDITO RURAL CAZOLA - SICOOB CREDICAZOLA",
+   "segment": "Cooperativa de Crédito",
+   "event_date": "2018-09-05",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2018-09-05",
+     "end": "2019-11-14",
+     "act": "Ato do Presidente Nº 1339, de 05/09/2018",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1339",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100284"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201712,
+    201806
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "61769790",
+   "name": "WALPIRES S.A. CORRETORA DE CÂMBIO, TÍTULOS E VALORES MOBILIÁRIOS",
+   "segment": "Sociedade Corretora de TVM",
+   "event_date": "2018-10-05",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2018-10-05",
+     "end": "2019-09-19",
+     "act": "Ato do Presidente Nº 1340, de 05/10/2018",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1340",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100301"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201712,
+    201806
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "81269516",
+   "name": "UNILANCE ADMINISTRADORA DE CONSÓRCIOS LTDA.",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2018-10-05",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2018-10-05",
+     "end": "2019-04-22",
+     "act": "Ato do Presidente Nº 1341, de 05/10/2018",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1341",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100300"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201712,
+    201806
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "33968066",
+   "name": "UM INVESTIMENTOS S/A CORRETORA DE TITULOS E VALORES MOBILIARIOS",
+   "segment": "Sociedade Corretora de TVM",
+   "event_date": "2019-09-20",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2019-09-20",
+     "end": "2021-03-25",
+     "act": "Ato do Presidente Nº 1343, de 20/09/2019",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1343",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100320"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201812,
+    201906
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "20283069",
+   "name": "JN-MAXI CORRETORA DE CÂMBIO LTDA.",
+   "segment": "Sociedade Corretora de Câmbio",
+   "event_date": "2019-10-10",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2019-10-10",
+     "end": "2020-01-22",
+     "act": "Ato do Presidente Nº 1344, de 10/10/2019",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1344",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100341"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201812,
+    201906
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "57582264",
+   "name": "TORRE CORRETORA DE CÂMBIO LTDA",
+   "segment": "Sociedade Corretora de Câmbio",
+   "event_date": "2019-10-10",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2019-10-10",
+     "end": "2021-07-07",
+     "act": "Ato do Presidente Nº 1345, de 10/10/2019",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1345",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100340"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201812,
+    201906
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "05452073",
+   "name": "ALBATROSS CORRETORA DE CAMBIO E VALORES S.A",
+   "segment": "Sociedade Corretora de TVM",
+   "event_date": "2019-10-23",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2019-10-23",
+     "end": "2020-09-02",
+     "act": "Ato do Presidente Nº 1347, de 23/10/2019",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1347",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100343"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201812,
+    201906
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "69078350",
+   "name": "J. ALVES CORRETORA DE CAMBIO LTDA",
+   "segment": "Sociedade Corretora de Câmbio",
+   "event_date": "2019-10-23",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2019-10-23",
+     "end": "2020-04-30",
+     "act": "Ato do Presidente Nº 1346, de 23/10/2019",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1346",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100342"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201812,
+    201906
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "27406222",
+   "name": "DACASA FINANCEIRA S/A - SOCIEDADE DE CRÉDITO, FINANCIAMENTO E INVESTIMENTO",
+   "segment": "Sociedade de Crédito, Financiamento e Investimento",
+   "event_date": "2020-02-13",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2020-02-13",
+     "end": "2023-12-14",
+     "act": "Ato do Presidente Nº 1349, de 13/02/2020",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1349",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100360"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201906,
+    201912
+   ],
+   "credit": true,
+   "bank": false
+  },
+  {
+   "cnpj8": "28156214",
+   "name": "UNILETRA CORRETORA DE CÂMBIO, TÍTULOS E VALORES MOBILIÁRIOS S.A.",
+   "segment": "Sociedade Corretora de TVM",
+   "event_date": "2020-02-13",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2020-02-13",
+     "end": "2022-05-11",
+     "act": "Ato do Presidente Nº 1350, de 13/02/2020",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1350",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100361"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    201906,
+    201912
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "91984633",
+   "name": "ACERTE ADMINISTRADORA DE CONSÓRCIOS LTDA.",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2020-11-12",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2020-11-12",
+     "end": "2021-08-26",
+     "act": "Ato do Presidente Nº 1352, de 12/11/2020",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1352",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100380"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    201912,
+    202006
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "10694628",
+   "name": "CHB - COMPANHIA HIPOTECARIA BRASILEIRA",
+   "segment": "Companhia Hipotecária",
+   "event_date": "2021-03-11",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2021-03-11",
+     "end": "2026-03-25",
+     "act": "Ato do Presidente Nº 1354, de 11/03/2021",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1354",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100400"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202006,
+    202012
+   ],
+   "credit": true,
+   "bank": false
+  },
+  {
+   "cnpj8": "02798858",
+   "name": "GOVESA ADMINISTRADORA DE CONSÓRCIOS LTDA",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2021-11-18",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2021-11-18",
+     "end": "2024-07-18",
+     "act": "Ato do Presidente Nº 1355, de 18/11/2021",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1355",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100422"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    202012,
+    202106
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "01800019",
+   "name": "PORTOCRED S.A. - CREDITO, FINANCIAMENTO E INVESTIMENTO",
+   "segment": "Sociedade de Crédito, Financiamento e Investimento",
+   "event_date": "2023-02-15",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2023-02-15",
+     "end": null,
+     "act": "Ato do Presidente Nº 1360, de 15/02/2023",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1360",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100446"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202206,
+    202212
+   ],
+   "credit": true,
+   "bank": false
+  },
+  {
+   "cnpj8": "03765340",
+   "name": "ADMINISTRADORA DE CONSÓRCIO NACIONAL VALOR S.A.",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2023-02-15",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2023-02-15",
+     "end": "2026-05-29",
+     "act": "Ato do Presidente Nº 1362, de 15/02/2023",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1362",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100448"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    202206,
+    202212
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "05460750",
+   "name": "COOPERATIVA DE ECONOMIA E CRÉDITO MÚTUO DOS SERVIDORES DA ADMINISTRAÇÃO PÚBLICA MUNICIPAL DE PORTO ALEGRE - MUNICRED",
+   "segment": "Cooperativa de Crédito",
+   "event_date": "2023-02-15",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2023-02-15",
+     "end": "2024-03-01",
+     "act": "Ato do Presidente Nº 1361, de 15/02/2023",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1361",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100447"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    202206,
+    202212
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "12865507",
+   "name": "BRK S.A. CRÉDITO, FINANCIAMENTO E INVESTIMENTO",
+   "segment": "Sociedade de Crédito, Financiamento e Investimento",
+   "event_date": "2023-02-15",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2023-02-15",
+     "end": "2024-03-26",
+     "act": "Ato do Presidente Nº 1359, de 15/02/2023",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1359",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100445"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202206,
+    202212
+   ],
+   "credit": true,
+   "bank": false
+  },
+  {
+   "cnpj8": "59615005",
+   "name": "PATACÃO DISTRIBUIDORA DE TÍTULOS E VALORES MOBILIÁRIOS LTDA.",
+   "segment": "Sociedade Distribuidora de TVM",
+   "event_date": "2023-05-26",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2023-05-26",
+     "end": "2024-10-23",
+     "act": "Ato do Presidente Nº 1363, de 26/05/2023",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1363",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100460"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202206,
+    202212
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "61444949",
+   "name": "SAGITUR CORRETORA DE CÂMBIO S.A.",
+   "segment": "Sociedade Corretora de Câmbio",
+   "event_date": "2023-11-24",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2023-11-24",
+     "end": "2024-07-17",
+     "act": "Ato do Presidente Nº 1364, de 24/11/2023",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1364",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100480"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202212,
+    202306
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "01659838",
+   "name": "DISBRAVE ADMINISTRADORA DE CONSORCIOS LTDA.",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2024-04-12",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2024-04-12",
+     "end": "2025-08-12",
+     "act": "Ato do Presidente Nº 1365, de 12/04/2024",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1365",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100500"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    202306,
+    202312
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "50827237",
+   "name": "VKN ADMINISTRADORA DE CONSÓRCIO LTDA.",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2024-12-13",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2024-12-13",
+     "end": "2025-12-17",
+     "act": "Ato do Presidente Nº 1368, de 13/12/2024",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1368",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100520"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    202312,
+    202406
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "09526594",
+   "name": "BANCO MASTER DE INVESTIMENTO S.A.",
+   "segment": "Banco de Investimento",
+   "event_date": "2025-11-18",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2025-11-18",
+     "end": null,
+     "act": "Ato do Presidente Nº 1.371, de 18/11/2025",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1.371",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100541"
+    }
+   ],
+   "cosif": [
+    "B"
+   ],
+   "cosif_snapshots": [
+    202412,
+    202506
+   ],
+   "credit": true,
+   "bank": true
+  },
+  {
+   "cnpj8": "33886862",
+   "name": "MASTER S/A CORRETORA DE CÂMBIO, TÍTULOS E VALORES MOBILIÁRIOS",
+   "segment": "Sociedade Corretora de TVM",
+   "event_date": "2025-11-18",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2025-11-18",
+     "end": null,
+     "act": "Ato do Presidente Nº 1.373, de 18/11/2025",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1.373",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100543"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202412,
+    202506
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "33923798",
+   "name": "BANCO MASTER S/A",
+   "segment": "Banco Comercial",
+   "event_date": "2025-11-18",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2025-11-18",
+     "end": null,
+     "act": "Ato do Presidente Nº 1369, de 18/11/2025",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1369",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100540"
+    }
+   ],
+   "cosif": [
+    "B"
+   ],
+   "cosif_snapshots": [
+    202412,
+    202506
+   ],
+   "credit": true,
+   "bank": true
+  },
+  {
+   "cnpj8": "58497702",
+   "name": "BANCO LETSBANK S.A.",
+   "segment": "Banco Múltiplo",
+   "event_date": "2025-11-18",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2025-11-18",
+     "end": null,
+     "act": "Ato do Presidente Nº 1.372, de 18/11/2025",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1.372",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100542"
+    }
+   ],
+   "cosif": [
+    "B"
+   ],
+   "cosif_snapshots": [
+    202412,
+    202506
+   ],
+   "credit": true,
+   "bank": true
+  },
+  {
+   "cnpj8": "34829992",
+   "name": "CBSF DISTRIBUIDORA DE TÍTULOS E VALORES MOBILIÁRIOS S.A.",
+   "segment": "Sociedade Distribuidora de TVM",
+   "event_date": "2026-01-15",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-01-15",
+     "end": null,
+     "act": "Ato do Presidente Nº 1375, de 15/01/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1375",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100561"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202506,
+    202512
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "92856905",
+   "name": "ADVANCED CORRETORA DE CÂMBIO LTDA",
+   "segment": "Sociedade Corretora de Câmbio",
+   "event_date": "2026-01-15",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-01-15",
+     "end": null,
+     "act": "Ato do Presidente Nº 1374, de 15/01/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1374",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100560"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202506,
+    202512
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "23862762",
+   "name": "WILL FINANCEIRA S.A. CRÉDITO, FINANCIAMENTO E INVESTIMENTO",
+   "segment": "Sociedade de Crédito, Financiamento e Investimento",
+   "event_date": "2026-01-21",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-01-21",
+     "end": null,
+     "act": "Ato do Presidente Nº 1376, de 21/01/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1376",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100562"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202506,
+    202512
+   ],
+   "credit": true,
+   "bank": false
+  },
+  {
+   "cnpj8": "02927433",
+   "name": "PLENO DISTRIBUIDORA DE TÍTULOS E VALORES MOBILIÁRIOS S.A.",
+   "segment": "Sociedade Distribuidora de TVM",
+   "event_date": "2026-02-18",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-02-18",
+     "end": null,
+     "act": "Ato do Presidente Nº 1378, de 18/02/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1378",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100581"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202506,
+    202512
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "61024352",
+   "name": "BANCO PLENO S.A.",
+   "segment": "Banco Múltiplo",
+   "event_date": "2026-02-18",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-02-18",
+     "end": null,
+     "act": "Ato do Presidente Nº 1377, de 18/02/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1377",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100580"
+    }
+   ],
+   "cosif": [
+    "B"
+   ],
+   "cosif_snapshots": [
+    202506,
+    202512
+   ],
+   "credit": true,
+   "bank": true
+  },
+  {
+   "cnpj8": "48430050",
+   "name": "DANK SOCIEDADE DE CRÉDITO DIRETO S.A.",
+   "segment": "Sociedade de Crédito Direto",
+   "event_date": "2026-03-11",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-03-11",
+     "end": null,
+     "act": "Ato do Presidente Nº 1379, de 11/03/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1379",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100600"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202506,
+    202512
+   ],
+   "credit": true,
+   "bank": false
+  },
+  {
+   "cnpj8": "33884941",
+   "name": "BANCO MASTER MÚLTIPLO S.A.",
+   "segment": "Banco Múltiplo",
+   "event_date": "2026-03-17",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-03-17",
+     "end": null,
+     "act": "Ato do Presidente Nº 1380, de 17/03/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1380",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100601"
+    }
+   ],
+   "cosif": [
+    "B"
+   ],
+   "cosif_snapshots": [
+    202506,
+    202512
+   ],
+   "credit": true,
+   "bank": true
+  },
+  {
+   "cnpj8": "17887874",
+   "name": "ENTREPAY INSTITUICAO DE PAGAMENTO S.A",
+   "segment": "Instituição de Pagamento",
+   "event_date": "2026-03-27",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-03-27",
+     "end": null,
+     "act": "Ato do Presidente Nº 1.381, de 27/03/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1.381",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100620"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202506,
+    202512
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "33171211",
+   "name": "ACQIO ADQUIRENCIA INSTITUICAO DE PAGAMENTO S.A.",
+   "segment": "Instituição de Pagamento",
+   "event_date": "2026-03-27",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-03-27",
+     "end": null,
+     "act": "Ato do Presidente Nº 1.382, de 27/03/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1.382",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100621"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202506,
+    202512
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "39416705",
+   "name": "OCTA SOCIEDADE DE CRÉDITO DIRETO S.A.",
+   "segment": "Sociedade de Crédito Direto",
+   "event_date": "2026-03-27",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-03-27",
+     "end": null,
+     "act": "Ato do Presidente Nº 1.383, de 27/03/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1.383",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100622"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202506,
+    202512
+   ],
+   "credit": true,
+   "bank": false
+  },
+  {
+   "cnpj8": "05491616",
+   "name": "COOPERATIVA DE CRÉDITO, POUPANÇA E SERVIÇOS FINANCEIROS",
+   "segment": "Cooperativa de Crédito",
+   "event_date": "2026-04-16",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-04-16",
+     "end": null,
+     "act": "Ato do Presidente Nº 1384, de 16/04/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1384",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100623"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    202506,
+    202512
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "71677850",
+   "name": "FRENTE SOCIEDADE CORRETORA DE CÂMBIO S.A.",
+   "segment": "Sociedade Corretora de Câmbio",
+   "event_date": "2026-04-30",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-04-30",
+     "end": null,
+     "act": "Ato do Presidente Nº 1385, de 30/04/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1385",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100624"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202506,
+    202512
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "00329598",
+   "name": "SEFER INVESTIMENTOS DISTRIBUIDORA DE TÍTULOS E VALORES MOBILIÁRIOS LTDA",
+   "segment": "Sociedade Distribuidora de TVM",
+   "event_date": "2026-06-26",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-06-26",
+     "end": null,
+     "act": "Ato do Presidente Nº 1386, de 26/06/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1386",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100640"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202506,
+    202512
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "34991938",
+   "name": "SIMPALA S.A. CRÉDITO, FINANCIAMENTO E INVESTIMENTO",
+   "segment": "Sociedade de Crédito, Financiamento e Investimento",
+   "event_date": "2026-08-14",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-08-14",
+     "end": null,
+     "act": "Ato do Presidente Nº 1.388, de 14/08/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1.388",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100661"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202512,
+    202606
+   ],
+   "credit": true,
+   "bank": false
+  },
+  {
+   "cnpj8": "87945218",
+   "name": "SIMPALA LANÇADORA E ADMINISTRADORA DE CONSÓRCIOS LTDA.",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2026-08-14",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-08-14",
+     "end": null,
+     "act": "Ato do Presidente Nº 1.387, de 14/08/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1.387",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100660"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    202512,
+    202606
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "02671743",
+   "name": "BANVOX DISTRIBUIDORA DE TÍTULOS E VALORES MOBILIÁRIOS LTDA",
+   "segment": "Sociedade Distribuidora de TVM",
+   "event_date": "2026-09-03",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-09-03",
+     "end": null,
+     "act": "Ato do Presidente Nº 1.390, de 03/09/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1.390",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100663"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202512,
+    202606
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "67030395",
+   "name": "TRUSTEE DISTRIBUIDORA DE TÍTULOS E VALORES MOBILIÁRIOS LTDA.",
+   "segment": "Sociedade Distribuidora de TVM",
+   "event_date": "2026-09-03",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-09-03",
+     "end": null,
+     "act": "Ato do Presidente Nº 1.389, de 03/09/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1.389",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100662"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202512,
+    202606
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "20833992",
+   "name": "COOPERATIVA DE CRÉDITO MÚTUO DOS EMPREGADOS DO CENTRO UNIVERSITÁRIO NEWTON PAIVA LTDA. - CREDIPAIVA",
+   "segment": "Cooperativa de Crédito",
+   "event_date": "2026-10-16",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-10-16",
+     "end": null,
+     "act": "Ato do Presidente Nº 1391, de 16/10/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1391",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100664"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    202512,
+    202606
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "53822116",
+   "name": "MW INSTITUICAO DE PAGAMENTO LTDA",
+   "segment": "Instituição de Pagamento",
+   "event_date": "2026-10-29",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-10-29",
+     "end": null,
+     "act": "Ato do Presidente Nº 1392, de 29/10/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1392",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100680"
+    }
+   ],
+   "cosif": [
+    "S"
+   ],
+   "cosif_snapshots": [
+    202512,
+    202606
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "08482873",
+   "name": "COOPERATIVA DE CRÉDITO RURAL DO AGRESTE ALAGOANO - COOPERAGRE",
+   "segment": "Cooperativa de Crédito",
+   "event_date": "2026-11-12",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-11-12",
+     "end": null,
+     "act": "Ato do Presidente Nº 1393, de 12/11/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1393",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100681"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    202512,
+    202606
+   ],
+   "credit": false,
+   "bank": false
+  },
+  {
+   "cnpj8": "61550836",
+   "name": "COOPERATIVA ADMINISTRADORA DE CONSÓRCIOS ROMA - PROIBIDA DE CONSTITUIR NOVOS GRUPOS DE CONSÓRCIO ATÉ 21.4.2029",
+   "segment": "Administradora de Consórcio",
+   "event_date": "2026-11-12",
+   "first_kind": "liquidacao_extrajudicial",
+   "chain": [
+    {
+     "kind": "liquidacao_extrajudicial",
+     "start": "2026-11-12",
+     "end": null,
+     "act": "Ato do Presidente Nº 1394, de 12/11/2026",
+     "act_url": "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Ato%20do%20Presidente&numero=1394",
+     "falencia": false,
+     "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100682"
+    }
+   ],
+   "cosif": [],
+   "cosif_snapshots": [
+    202512,
+    202606
+   ],
+   "credit": false,
+   "bank": false
+  }
+ ]
+}
