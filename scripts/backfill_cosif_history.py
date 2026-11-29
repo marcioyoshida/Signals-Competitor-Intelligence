@@ -89,9 +89,17 @@ def bulk(cache: Path) -> None:
 def coops(cache: Path) -> None:
     cad = cache / "dl" / "cad"
     out = cache / "dl" / "coop"
+    skipped: list[int] = []
     for ym in ch.quarter_months(START, last_month()):
         cp = cad / f"{ym}.json"
-        if fetch(ch.CADASTRO_URL.format(ym=ym), cp) == "missing":
+        try:
+            if fetch(ch.CADASTRO_URL.format(ym=ym), cp) == "missing":
+                continue
+        except RuntimeError:
+            # IF.data down (seen 2026-11-29: HTTP 500 "Erro desconhecido" on every query).
+            # Skip the quarter; a re-run fills it, everything else is cached.
+            print(f"coops {ym}: SKIPPED, IF.data cadastro unavailable", flush=True)
+            skipped.append(ym)
             continue
         rows = json.loads(cp.read_text(encoding="utf-8")).get("value") or []
         if not rows:
@@ -102,6 +110,7 @@ def coops(cache: Path) -> None:
                                                 out / str(ym) / f"{c}.zip"), ids))
         print(f"coops {ym}: {len(ids)} listed · " + ", ".join(f"{k} {res.count(k)}" for k in sorted(set(res))),
               flush=True)
+    print(f"coops done; skipped quarters: {skipped or 'none'}", flush=True)
 
 
 def build(cache: Path) -> Path:
