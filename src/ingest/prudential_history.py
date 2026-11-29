@@ -180,7 +180,10 @@ def parse_cosif(content: bytes) -> dict[str, dict[str, Any]]:
             conta, chart = conta[2:], "legacy"
         else:
             chart = "legacy" if len(conta) == 8 else "res4966"
-        lines, pdd = (COSIF_LEGACY, COSIF_LEGACY_PDD) if chart == "legacy" else (bal.LINE_CODES, bal.PDD_CODES)
+        # The Res. 4.966 bulk file carries no provision stock on credit operations (#397): its
+        # "1899…" provisions are other receivables only, so the new chart yields no "pdd" rather
+        # than splicing a different definition onto 16900008.
+        lines, pdd = (COSIF_LEGACY, COSIF_LEGACY_PDD) if chart == "legacy" else (bal.LINE_CODES, frozenset())
         line = next((k for k, c in lines.items() if c == conta), None)
         if not line and conta not in pdd:
             continue

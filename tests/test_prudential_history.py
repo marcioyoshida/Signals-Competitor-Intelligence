@@ -85,7 +85,8 @@ def test_cosif_parses_all_three_layouts_and_both_charts():
     assert a["chart"] == "legacy" and a["lines"] == {"credito": 2000.0, "pdd": 100.0}     # R$ mil, 4016 skipped
     assert ph.parse_cosif(y2014)["60746948"]["lines"] == {"depositos": 3000.0, "patrimonio_liquido": 500.0}
     c = ph.parse_cosif(y2025)["60746948"]
-    assert c["chart"] == "res4966" and c["lines"]["credito"] == 8000.0 and c["lines"]["pdd"] == 40.0
+    assert c["chart"] == "res4966" and c["lines"]["credito"] == 8000.0
+    assert "pdd" not in c["lines"]   # #397: 1899… is other receivables, not the credit provision
 
 
 def test_cosif_points_attribute_by_the_months_quarter():

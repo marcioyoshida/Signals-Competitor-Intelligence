@@ -3317,7 +3317,13 @@ function rowsSolvency(list) {
       : "sem Basileia trimestral";
     // Tier-B monthly slope: rising PDD is the early-warning line.
     let slope = "";
-    if (r.pdd_mom_pct != null) {
+    // #397: PDD is the IF.data quarterly stock since the Res. 4.966 chart (no change across the break).
+    if (r.pdd_qoq_pct != null) {
+      const warn = r.slope_warning;
+      slope = ` · <span class="${warn ? "sl-warn" : "sl-ok"}" title="Provisão sobre operações de crédito · IF.data, trimestre ${r.pdd_quarter || ""} · ≈${r.pdd_mom_pct}%/mês">PDD ${r.pdd_qoq_pct > 0 ? "+" : ""}${r.pdd_qoq_pct}%/tri${warn ? " ▲" : ""}</span>`;
+    } else if (r.pdd_break) {
+      slope = ` · <span class="sl-ok" title="CMN Res. 4.966: provisão passou a perda esperada; sem variação entre definições">PDD — quebra de série</span>`;
+    } else if (r.pdd_mom_pct != null) {
       const warn = r.slope_warning;
       slope = ` · <span class="${warn ? "sl-warn" : "sl-ok"}">PDD ${r.pdd_mom_pct > 0 ? "+" : ""}${r.pdd_mom_pct}%/mês${warn ? " ▲" : ""}</span>`;
     }

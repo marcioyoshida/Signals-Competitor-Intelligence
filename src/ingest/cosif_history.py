@@ -15,7 +15,7 @@ Sources:
 from 8 to 10 digits, and the loan-loss provision accounts were split. Each row carries
 ``chart`` (``cosif8`` or ``cosif10``), set by its base month, so a model can treat the switch
 as a series break. Per-institution files write new-chart codes in 8 digits. The ``cosif10`` codes are the live map's (``bcb_balancete.LINE_CODES`` and
-``PDD_CODES``), imported, not copied.
+``OUTROS_CREDITOS_PDD_CODES``), imported, not copied.
 
 Values are in R$ mil (thousands), as in the live store. Only document 4010 (the monthly
 balancete) is kept; 4016 (the half-year balance) and the conglomerate documents are not.
@@ -61,7 +61,7 @@ CHARTS: dict[str, dict[str, frozenset[str]]] = {
                 "ativo_total": frozenset({"1000000009", "2000000008"}),
                 # The bulk file no longer publishes the stock of provisions on credit
                 # operations (BB 2024-12: 58.7 bn in 16900008; 2026-06: none in group 16). The
-                # live map's PDD_CODES cover "outros créditos" only, so the stock stays empty
+                # live map's OUTROS_CREDITOS_PDD_CODES cover other receivables only, so the stock stays empty
                 # here rather than mixing two definitions.
                 "pdd": frozenset(),
                 # (-) Despesas de provisão para risco de crédito, year to date.

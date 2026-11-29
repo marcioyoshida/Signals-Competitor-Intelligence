@@ -905,3 +905,26 @@ def test_framework_rows_carry_label_only_radar_line_and_evidence_count():
     assert b[0]["radar"] == [lab] and b[0]["n_evidence"] == 3
     assert "radar" not in b[1] and b[1]["n_evidence"] == 2
     assert not any(k in str(b) for k in ("youtube.com", "title", "channel"))
+
+
+def test_cro_slope_reads_the_quarterly_ifdata_pdd_and_respects_the_break():
+    """#397: PDD is the IF.data quarterly stock; the rec quotes the quarter's change with its
+    monthly equivalent, and a definition break never warns."""
+    feed = _feed()
+    feed["industry_options"] = [{"slug": "banking", "label": "Banking"}]
+    feed["entities"] = [
+        {"entity": "bb", "label": "Banco do Brasil", "industries": ["banking"],
+         "soundness": {"indice_basileia": 15.1, "band": "sólido", "base_date": 202606},
+         "balancete": {"month": 202606, "months": 3, "pdd_qoq_pct": 18.0, "pdd_mom_pct": 5.7,
+                       "pdd_quarter": 202606, "pdd_cobertura_pct": 9.8}},
+        {"entity": "xp", "label": "XP", "industries": ["banking"],
+         "soundness": {"indice_basileia": 15.0, "band": "sólido", "base_date": 202606},
+         "balancete": {"month": 202606, "months": 3, "pdd_break": True, "pdd_quarter": 202503}},
+    ]
+    cro = executive.build_executive(feed)["risk"]
+    sv = {r["entity"]: r for r in cro["panels"]["solvency"]}
+    assert sv["bb"]["slope_warning"] is True and sv["bb"]["pdd_qoq_pct"] == 18.0
+    assert sv["bb"]["pdd_cobertura_pct"] == 9.8
+    assert sv["xp"]["slope_warning"] is False and sv["xp"]["pdd_break"] is True
+    rec = next(r["text"] for r in cro["panels"]["recommendations"] if "Deterioração de crédito" in r["text"])
+    assert "Banco do Brasil" in rec and "no trimestre" in rec and "ao mês" in rec

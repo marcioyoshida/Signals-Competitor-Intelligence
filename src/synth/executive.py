@@ -864,7 +864,9 @@ def _change_diff_rows(feed: dict[str, Any], reg_cards: list[dict[str, Any]]) -> 
 
 
 _WEAK_BANDS = ("frágil", "atenção")
-_PDD_SLOPE_WARN_PCT = 5.0   # MoM rise in loan-loss provisions that flags credit deterioration
+# Rise in loan-loss provisions that flags credit deterioration, per month. #397: the stock is
+# quarterly (IF.data) since the Res. 4.966 chart; `pdd_mom_pct` is its monthly equivalent.
+_PDD_SLOPE_WARN_PCT = 5.0
 
 
 def _clamp(x: float, lo: float, hi: float) -> float:
@@ -939,8 +941,13 @@ def _solvency_rows(feed: dict[str, Any]) -> list[dict[str, Any]]:
             "razao_alavancagem": s.get("razao_alavancagem"),
             "band": s.get("band"),
             "base_date": s.get("base_date"),
-            # Tier-B slope (monthly): rising PDD / moving crédito, months = points in series
+            # Tier-B slope: crédito monthly; PDD = IF.data quarterly stock (#397), pdd_mom_pct its
+            # monthly equivalent, pdd_qoq_pct the published change, pdd_break = definition change.
             "pdd_mom_pct": pdd_mom,
+            "pdd_qoq_pct": bt.get("pdd_qoq_pct"),
+            "pdd_quarter": bt.get("pdd_quarter"),
+            "pdd_break": bool(bt.get("pdd_break")),
+            "pdd_cobertura_pct": bt.get("pdd_cobertura_pct"),
             "credito_mom_pct": cred_mom,
             "balancete_month": bt.get("month"),
             "balancete_months": bt.get("months"),
@@ -1285,7 +1292,10 @@ def build_risk(feed: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
     if slope_warnings:
         w = slope_warnings[0]
         recs.append(_rec("imediato",
-                         f"Deterioração de crédito — {w['label']}: provisões (PDD) {signed_pct(w['pdd_mom_pct'])} no mês",
+                         f"Deterioração de crédito — {w['label']}: " + (
+                             f"provisões (PDD) {signed_pct(w['pdd_qoq_pct'])} no trimestre "
+                             f"(≈{signed_pct(w['pdd_mom_pct'])} ao mês)" if w.get("pdd_qoq_pct") is not None
+                             else f"provisões (PDD) {signed_pct(w['pdd_mom_pct'])} no mês"),
                          "open_watch", officer="risk", evidence_id=w.get("entity"),
                          industries=w.get("industries") or []))
     if npl_high:
@@ -1955,7 +1965,7 @@ REFERENCE: dict[str, Any] = {
     "risk": {"title": "Referência de risco", "sections": [
         {"h": "Solidez prudencial", "items": [
             "Capital — Índice de Basileia, CET1 (IF.data / Pilar 3)", "Liquidez — LCR (Pilar 3)",
-            "Qualidade de crédito — PDD/mês, inadimplência 15+ dias", "Fragilidade composta (capital·NPL·PDD·ROE·alavancagem)"]},
+            "Qualidade de crédito — PDD trimestral (IF.data), inadimplência 15+ dias", "Fragilidade composta (capital·NPL·PDD·ROE·alavancagem)"]},
         {"h": "Regimes e insolvência", "items": [
             "Regimes de resolução do BCB — liquidação extrajudicial, intervenção, RAET, cassação",
             "Recuperação judicial / falência (confirmadas)", "Contrapartes em distress (correspondentes)"]},
