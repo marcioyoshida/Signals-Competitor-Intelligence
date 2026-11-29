@@ -3,6 +3,7 @@
 
     .venv/bin/python -I scripts/backfill_cosif_history.py --bulk      # banks + non-banks, monthly
     .venv/bin/python -I scripts/backfill_cosif_history.py --coops     # cooperatives, quarterly
+    .venv/bin/python -I scripts/backfill_cosif_history.py --ifdata    # Basileia + risk levels, quarterly
     .venv/bin/python -I scripts/backfill_cosif_history.py --build     # → Parquet + manifest
     AWS_PROFILE=my2027 .venv/bin/python -I scripts/backfill_cosif_history.py --upload
 
@@ -26,9 +27,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.ingest import cosif_history as ch  # noqa: E402
+from src.ingest import ifdata_history as ih  # noqa: E402
 
 START = 201001
 PAUSE_S = 0.3
+OLINDA_PAUSE_S = 10   # olinda.bcb.gov.br robots.txt Crawl-delay
 WORKERS = 2
 UA = {"User-Agent": "Mozilla/5.0 (compatible; OncaResearchBackfill/1.0)"}
 BUCKET = "onca-digests-668449743071"
@@ -113,6 +116,57 @@ def coops(cache: Path) -> None:
     print(f"coops done; skipped quarters: {skipped or 'none'}", flush=True)
 
 
+def ifdata(cache: Path) -> None:
+    """Two IF.data requests per quarter (report 5 Basileia, report 8 risk levels), all institutions."""
+    d = cache / "dl" / "ifdata"
+    skipped: list[str] = []
+    for ym in ch.quarter_months(START, last_month()):
+        for tag, url in (("bas", ih.BASILEIA_URL), ("risk", ih.RISK_URL)):
+            p = d / f"{ym}_{tag}.json"
+            if p.exists():
+                continue
+            try:
+                fetch(url.format(ym=ym), p)
+            except RuntimeError:
+                skipped.append(f"{ym}_{tag}")
+                print(f"ifdata {ym} {tag}: SKIPPED, unavailable", flush=True)
+            time.sleep(OLINDA_PAUSE_S)
+        rows = {t: len(_value(d / f"{ym}_{t}.json")) for t in ("bas", "risk")}
+        print(f"ifdata {ym}: {rows}", flush=True)
+    print(f"ifdata done; skipped: {skipped or 'none'}", flush=True)
+
+
+def _value(p: Path) -> list[dict]:
+    try:
+        return json.loads(p.read_text(encoding="utf-8")).get("value") or []
+    except (OSError, ValueError):
+        return []
+
+
+def _prudential(cache: Path, panel: list[dict]) -> dict[str, int]:
+    """Adds ``ih.FIELDS`` to each quarter-end row; other months get None."""
+    d = cache / "dl" / "ifdata"
+    by_q: dict[int, list[dict]] = {}
+    for r in panel:
+        for k in ih.FIELDS:
+            r[k] = None
+        if r["ym"] % 100 in (3, 6, 9, 12):
+            by_q.setdefault(r["ym"], []).append(r)
+    stat = {"quarters": 0, "basileia": 0, "npl": 0}
+    for ym, rs in by_q.items():
+        bas = ih.basileia(_value(d / f"{ym}_bas.json"))
+        risk = ih.risk_levels(_value(d / f"{ym}_risk.json"))
+        if not (bas or risk):
+            continue
+        stat["quarters"] += 1
+        got = ih.attach({r["cnpj8"] for r in rs}, _value(cache / "dl" / "cad" / f"{ym}.json"), bas, risk)
+        for r in rs:
+            r.update(got[r["cnpj8"]])
+            stat["basileia"] += r["basileia"] is not None
+            stat["npl"] += r["npl_eh"] is not None
+    return stat
+
+
 def build(cache: Path) -> Path:
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -139,6 +193,7 @@ def build(cache: Path) -> Path:
         if k not in seen:           # a CNPJ in two sources: bulk wins (sorted first)
             seen.add(k)
             panel.append(r)
+    manifest["prudential"] = _prudential(cache, panel)
     for r in panel:
         manifest["rows_by_source"][r["source"]] = manifest["rows_by_source"].get(r["source"], 0) + 1
         manifest["charts"][f"{r['chart']}"] = manifest["charts"].get(f"{r['chart']}", 0) + 1
@@ -167,13 +222,15 @@ def upload(cache: Path) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--cache", type=Path, default=Path("/var/tmp/ew397"))
-    for f in ("bulk", "coops", "build", "upload"):
+    for f in ("bulk", "coops", "ifdata", "build", "upload"):
         ap.add_argument(f"--{f}", action="store_true")
     a = ap.parse_args()
     if a.bulk:
         bulk(a.cache)
     if a.coops:
         coops(a.cache)
+    if a.ifdata:
+        ifdata(a.cache)
     if a.build:
         build(a.cache)
     if a.upload:

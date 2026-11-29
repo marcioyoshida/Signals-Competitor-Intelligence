@@ -1,0 +1,614 @@
+{
+ "schema": "onca/early-warning-metrics/v1",
+ "issue": 397,
+ "built_on": "2026-11-29",
+ "feature_version": "ew-features-v1",
+ "panel": "cosif_panel.parquet",
+ "horizon_months": 12,
+ "validation": "rolling origin by year: train on base months <= Dec T-2, test base months in T",
+ "test_years": [
+  2014,
+  2025
+ ],
+ "observed_to": 202611,
+ "training_rows": 102006,
+ "training_positive_rows": 141,
+ "features": [
+  "log_assets",
+  "equity_assets",
+  "credit_assets",
+  "deposits_assets",
+  "cash_assets",
+  "equity_negative",
+  "g4_assets",
+  "g4_credit",
+  "g4_deposits",
+  "g4_equity",
+  "g1_assets",
+  "g1_credit",
+  "g1_deposits",
+  "g1_equity",
+  "basileia",
+  "basileia_below_min",
+  "basileia_missing",
+  "basileia_from_conglomerate",
+  "npl_eh",
+  "npl_h",
+  "npl_missing",
+  "seg_bank",
+  "seg_nonbank",
+  "seg_coop"
+ ],
+ "gate": {
+  "pr_auc_lift_min": 3.0,
+  "recall_top5_min": 0.5
+ },
+ "gate_pass": {
+  "logistic_l2": true,
+  "hist_gbm": true
+ },
+ "chosen": "logistic_l2",
+ "gbm_clearly_better": false,
+ "logistic_coefficients_full_fit": {
+  "log_assets": 0.0602,
+  "equity_assets": -0.2434,
+  "credit_assets": -0.0676,
+  "deposits_assets": 0.3348,
+  "cash_assets": -0.3894,
+  "equity_negative": 0.1763,
+  "g4_assets": 0.2025,
+  "g4_credit": -0.0716,
+  "g4_deposits": -0.0008,
+  "g4_equity": -0.063,
+  "g1_assets": -0.159,
+  "g1_credit": -0.0381,
+  "g1_deposits": 0.0381,
+  "g1_equity": 0.0328,
+  "basileia": -0.0916,
+  "basileia_below_min": 0.2973,
+  "basileia_missing": 0.392,
+  "basileia_from_conglomerate": -0.261,
+  "npl_eh": 0.2243,
+  "npl_h": 0.0024,
+  "npl_missing": 0.2889,
+  "seg_bank": 0.5269,
+  "seg_nonbank": 0.0888,
+  "seg_coop": -0.4174
+ },
+ "models": {
+  "logistic_l2": {
+   "rows": 72343,
+   "positive_rows": 75,
+   "events": 23,
+   "base_rate": 0.001037,
+   "pr_auc": 0.0235,
+   "pr_auc_lift": 22.64,
+   "recall_top5_rows": 0.56,
+   "recall_top5_events": 0.8261,
+   "ci95": {
+    "pr_auc": [
+     0.0091,
+     0.0784
+    ],
+    "pr_auc_lift": [
+     8.8078,
+     75.683
+    ],
+    "recall_top5_rows": [
+     0.4096,
+     0.7027
+    ],
+    "recall_top5_events": [
+     0.6522,
+     0.9565
+    ]
+   },
+   "by_segment": {
+    "bank": {
+     "rows": 8161,
+     "positive_rows": 25,
+     "events": 8,
+     "base_rate": 0.003063,
+     "pr_auc": 0.0102,
+     "pr_auc_lift": 3.34,
+     "recall_top5_rows": 0.32,
+     "recall_top5_events": 0.75
+    },
+    "coop": {
+     "rows": 42506,
+     "positive_rows": 18,
+     "events": 5,
+     "base_rate": 0.000423,
+     "pr_auc": 0.0421,
+     "pr_auc_lift": 99.33,
+     "recall_top5_rows": 0.7778,
+     "recall_top5_events": 0.8
+    },
+    "nonbank": {
+     "rows": 21676,
+     "positive_rows": 32,
+     "events": 10,
+     "base_rate": 0.001476,
+     "pr_auc": 0.0408,
+     "pr_auc_lift": 27.62,
+     "recall_top5_rows": 0.6562,
+     "recall_top5_events": 0.9
+    }
+   },
+   "calibration": [
+    {
+     "n": 36171,
+     "mean_score": 0.000171,
+     "observed_rate": 0.000111,
+     "positives": 4
+    },
+    {
+     "n": 21703,
+     "mean_score": 0.000518,
+     "observed_rate": 0.000415,
+     "positives": 9
+    },
+    {
+     "n": 7234,
+     "mean_score": 0.001184,
+     "observed_rate": 0.001244,
+     "positives": 9
+    },
+    {
+     "n": 3617,
+     "mean_score": 0.002053,
+     "observed_rate": 0.003594,
+     "positives": 13
+    },
+    {
+     "n": 2171,
+     "mean_score": 0.004703,
+     "observed_rate": 0.00783,
+     "positives": 17
+    },
+    {
+     "n": 723,
+     "mean_score": 0.010469,
+     "observed_rate": 0.009682,
+     "positives": 7
+    },
+    {
+     "n": 362,
+     "mean_score": 0.01549,
+     "observed_rate": 0.008287,
+     "positives": 3
+    },
+    {
+     "n": 362,
+     "mean_score": 0.069637,
+     "observed_rate": 0.035912,
+     "positives": 13
+    }
+   ],
+   "test_2016_2025": {
+    "rows": 58883,
+    "positive_rows": 66,
+    "events": 20,
+    "base_rate": 0.001121,
+    "pr_auc": 0.0253,
+    "pr_auc_lift": 22.61,
+    "recall_top5_rows": 0.5606,
+    "recall_top5_events": 0.85,
+    "ci95": {
+     "pr_auc": [
+      0.0106,
+      0.0761
+     ],
+     "pr_auc_lift": [
+      9.3924,
+      66.0659
+     ],
+     "recall_top5_rows": [
+      0.4032,
+      0.7125
+     ],
+     "recall_top5_events": [
+      0.7,
+      1.0
+     ]
+    }
+   }
+  },
+  "hist_gbm": {
+   "rows": 72343,
+   "positive_rows": 75,
+   "events": 23,
+   "base_rate": 0.001037,
+   "pr_auc": 0.0629,
+   "pr_auc_lift": 60.7,
+   "recall_top5_rows": 0.7067,
+   "recall_top5_events": 0.8696,
+   "ci95": {
+    "pr_auc": [
+     0.0216,
+     0.1718
+    ],
+    "pr_auc_lift": [
+     20.2597,
+     161.4296
+    ],
+    "recall_top5_rows": [
+     0.5526,
+     0.8422
+    ],
+    "recall_top5_events": [
+     0.7391,
+     1.0
+    ]
+   },
+   "by_segment": {
+    "bank": {
+     "rows": 8161,
+     "positive_rows": 25,
+     "events": 8,
+     "base_rate": 0.003063,
+     "pr_auc": 0.0425,
+     "pr_auc_lift": 13.88,
+     "recall_top5_rows": 0.56,
+     "recall_top5_events": 0.875
+    },
+    "coop": {
+     "rows": 42506,
+     "positive_rows": 18,
+     "events": 5,
+     "base_rate": 0.000423,
+     "pr_auc": 0.031,
+     "pr_auc_lift": 73.3,
+     "recall_top5_rows": 0.8889,
+     "recall_top5_events": 0.8
+    },
+    "nonbank": {
+     "rows": 21676,
+     "positive_rows": 32,
+     "events": 10,
+     "base_rate": 0.001476,
+     "pr_auc": 0.1632,
+     "pr_auc_lift": 110.55,
+     "recall_top5_rows": 0.625,
+     "recall_top5_events": 0.9
+    }
+   },
+   "calibration": [
+    {
+     "n": 36171,
+     "mean_score": 3.6e-05,
+     "observed_rate": 5.5e-05,
+     "positives": 2
+    },
+    {
+     "n": 21703,
+     "mean_score": 0.000156,
+     "observed_rate": 0.000184,
+     "positives": 4
+    },
+    {
+     "n": 7234,
+     "mean_score": 0.000493,
+     "observed_rate": 0.000691,
+     "positives": 5
+    },
+    {
+     "n": 3617,
+     "mean_score": 0.001266,
+     "observed_rate": 0.003041,
+     "positives": 11
+    },
+    {
+     "n": 2171,
+     "mean_score": 0.003462,
+     "observed_rate": 0.008752,
+     "positives": 19
+    },
+    {
+     "n": 723,
+     "mean_score": 0.009026,
+     "observed_rate": 0.013831,
+     "positives": 10
+    },
+    {
+     "n": 362,
+     "mean_score": 0.019579,
+     "observed_rate": 0.01105,
+     "positives": 4
+    },
+    {
+     "n": 362,
+     "mean_score": 0.090756,
+     "observed_rate": 0.055249,
+     "positives": 20
+    }
+   ],
+   "test_2016_2025": {
+    "rows": 58883,
+    "positive_rows": 66,
+    "events": 20,
+    "base_rate": 0.001121,
+    "pr_auc": 0.1146,
+    "pr_auc_lift": 102.22,
+    "recall_top5_rows": 0.7273,
+    "recall_top5_events": 0.85,
+    "ci95": {
+     "pr_auc": [
+      0.0337,
+      0.2588
+     ],
+     "pr_auc_lift": [
+      29.9196,
+      230.4238
+     ],
+     "recall_top5_rows": [
+      0.5738,
+      0.8696
+     ],
+     "recall_top5_events": [
+      0.7,
+      1.0
+     ]
+    }
+   }
+  },
+  "baseline_basileia": {
+   "rows": 72343,
+   "positive_rows": 75,
+   "events": 23,
+   "base_rate": 0.001037,
+   "pr_auc": 0.0105,
+   "pr_auc_lift": 10.11,
+   "recall_top5_rows": 0.6133,
+   "recall_top5_events": 0.913,
+   "ci95": {
+    "pr_auc": [
+     0.0049,
+     0.0245
+    ],
+    "pr_auc_lift": [
+     4.8566,
+     23.0611
+    ],
+    "recall_top5_rows": [
+     0.5135,
+     0.7105
+    ],
+    "recall_top5_events": [
+     0.7826,
+     1.0
+    ]
+   },
+   "by_segment": {
+    "bank": {
+     "rows": 8161,
+     "positive_rows": 25,
+     "events": 8,
+     "base_rate": 0.003063,
+     "pr_auc": 0.009,
+     "pr_auc_lift": 2.95,
+     "recall_top5_rows": 0.56,
+     "recall_top5_events": 1.0
+    },
+    "coop": {
+     "rows": 42506,
+     "positive_rows": 18,
+     "events": 5,
+     "base_rate": 0.000423,
+     "pr_auc": 0.0326,
+     "pr_auc_lift": 77.03,
+     "recall_top5_rows": 0.6667,
+     "recall_top5_events": 0.8
+    },
+    "nonbank": {
+     "rows": 21676,
+     "positive_rows": 32,
+     "events": 10,
+     "base_rate": 0.001476,
+     "pr_auc": 0.0121,
+     "pr_auc_lift": 8.16,
+     "recall_top5_rows": 0.5938,
+     "recall_top5_events": 0.7
+    }
+   },
+   "calibration": [
+    {
+     "n": 36170,
+     "mean_score": -0.5914,
+     "observed_rate": 0.000442,
+     "positives": 16
+    },
+    {
+     "n": 21702,
+     "mean_score": -0.182445,
+     "observed_rate": 0.000276,
+     "positives": 6
+    },
+    {
+     "n": 6824,
+     "mean_score": -0.119623,
+     "observed_rate": 0.004396,
+     "positives": 30
+    },
+    {
+     "n": 7285,
+     "mean_score": 0.000163,
+     "observed_rate": 0.001784,
+     "positives": 13
+    },
+    {
+     "n": 362,
+     "mean_score": 0.295332,
+     "observed_rate": 0.027624,
+     "positives": 10
+    }
+   ],
+   "test_2016_2025": {
+    "rows": 58883,
+    "positive_rows": 66,
+    "events": 20,
+    "base_rate": 0.001121,
+    "pr_auc": 0.0189,
+    "pr_auc_lift": 16.85,
+    "recall_top5_rows": 0.6515,
+    "recall_top5_events": 0.95,
+    "ci95": {
+     "pr_auc": [
+      0.0109,
+      0.0364
+     ],
+     "pr_auc_lift": [
+      10.2323,
+      31.2824
+     ],
+     "recall_top5_rows": [
+      0.5522,
+      0.7463
+     ],
+     "recall_top5_events": [
+      0.85,
+      1.0
+     ]
+    }
+   }
+  },
+  "baseline_equity_assets": {
+   "rows": 72343,
+   "positive_rows": 75,
+   "events": 23,
+   "base_rate": 0.001037,
+   "pr_auc": 0.0191,
+   "pr_auc_lift": 18.39,
+   "recall_top5_rows": 0.3733,
+   "recall_top5_events": 0.6087,
+   "ci95": {
+    "pr_auc": [
+     0.0068,
+     0.0468
+    ],
+    "pr_auc_lift": [
+     6.2868,
+     46.7625
+    ],
+    "recall_top5_rows": [
+     0.2152,
+     0.5406
+    ],
+    "recall_top5_events": [
+     0.3913,
+     0.7826
+    ]
+   },
+   "by_segment": {
+    "bank": {
+     "rows": 8161,
+     "positive_rows": 25,
+     "events": 8,
+     "base_rate": 0.003063,
+     "pr_auc": 0.0866,
+     "pr_auc_lift": 28.27,
+     "recall_top5_rows": 0.16,
+     "recall_top5_events": 0.25
+    },
+    "coop": {
+     "rows": 42506,
+     "positive_rows": 18,
+     "events": 5,
+     "base_rate": 0.000423,
+     "pr_auc": 0.0098,
+     "pr_auc_lift": 23.18,
+     "recall_top5_rows": 0.2222,
+     "recall_top5_events": 0.6
+    },
+    "nonbank": {
+     "rows": 21676,
+     "positive_rows": 32,
+     "events": 10,
+     "base_rate": 0.001476,
+     "pr_auc": 0.0283,
+     "pr_auc_lift": 19.19,
+     "recall_top5_rows": 0.5312,
+     "recall_top5_events": 0.6
+    }
+   },
+   "calibration": [
+    {
+     "n": 36171,
+     "mean_score": -0.678959,
+     "observed_rate": 0.000332,
+     "positives": 12
+    },
+    {
+     "n": 21703,
+     "mean_score": -0.172699,
+     "observed_rate": 0.000968,
+     "positives": 21
+    },
+    {
+     "n": 7234,
+     "mean_score": -0.114407,
+     "observed_rate": 0.000968,
+     "positives": 7
+    },
+    {
+     "n": 3617,
+     "mean_score": -0.091901,
+     "observed_rate": 0.001106,
+     "positives": 4
+    },
+    {
+     "n": 2171,
+     "mean_score": -0.06419,
+     "observed_rate": 0.003224,
+     "positives": 7
+    },
+    {
+     "n": 723,
+     "mean_score": -0.037,
+     "observed_rate": 0.008299,
+     "positives": 6
+    },
+    {
+     "n": 362,
+     "mean_score": -0.021273,
+     "observed_rate": 0.0,
+     "positives": 0
+    },
+    {
+     "n": 362,
+     "mean_score": 0.210223,
+     "observed_rate": 0.049724,
+     "positives": 18
+    }
+   ],
+   "test_2016_2025": {
+    "rows": 58883,
+    "positive_rows": 66,
+    "events": 20,
+    "base_rate": 0.001121,
+    "pr_auc": 0.0198,
+    "pr_auc_lift": 17.64,
+    "recall_top5_rows": 0.3939,
+    "recall_top5_events": 0.65,
+    "ci95": {
+     "pr_auc": [
+      0.0069,
+      0.0517
+     ],
+     "pr_auc_lift": [
+      6.3114,
+      45.2607
+     ],
+     "recall_top5_rows": [
+      0.2222,
+      0.5735
+     ],
+     "recall_top5_events": [
+      0.45,
+      0.85
+     ]
+    }
+   }
+  }
+ }
+}

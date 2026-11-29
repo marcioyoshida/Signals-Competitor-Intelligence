@@ -34,7 +34,7 @@ INDIVIDUAL_URL = ("https://www4.bcb.gov.br/fis/cosif/cont/balan/individualizados
 CADASTRO_URL = ("https://olinda.bcb.gov.br/olinda/servico/IFDATA/versao/v1/odata/"
                 "IfDataCadastro(AnoMes=@AnoMes)?@AnoMes={ym}&$format=json&$top=20000")
 COOP_TCB = "B3S"
-MAP_VERSION = "cosif-panel-v1"  # bump on any change to CHARTS
+MAP_VERSION = "cosif-panel-v2"  # bump on any change to CHARTS or the columns (v2: IF.data prudential fields)
 DOC = "4010"
 
 LINES = ("credito", "depositos", "patrimonio_liquido", "disponibilidades", "ativo_total", "pdd",
