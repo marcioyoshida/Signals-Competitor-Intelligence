@@ -55,11 +55,11 @@ def fetch(url: str, path: Path) -> str:
         try:
             r = _session().get(url, timeout=90)
             time.sleep(PAUSE_S)
+            path.parent.mkdir(parents=True, exist_ok=True)
             if r.status_code == 404 or (r.headers.get("content-type", "").startswith("text/html")):
                 miss.touch()
                 return "missing"
             r.raise_for_status()
-            path.parent.mkdir(parents=True, exist_ok=True)
             tmp = path.with_suffix(".part")
             tmp.write_bytes(r.content)
             tmp.rename(path)
