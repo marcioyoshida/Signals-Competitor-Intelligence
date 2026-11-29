@@ -308,3 +308,92 @@ def test_materiality_guard_suppresses_base_effect_slopes():
     assert _two_quarters(12_000.0, 13_000.0, 0.0)["pdd_guarded"] == "sem_carteira"
     t = _two_quarters(969_000.0, 1_341_600.0, 19_030_000.0)    # Digio: material, +38% → kept
     assert t["pdd_qoq_pct"] == 38.5 and "pdd_guarded" not in t
+
+
+# --- attribution repair (pre-#149 name spray) ---------------------------------------------
+
+def _bulk():
+    """Two months of a bulk file: BB, its sister UBS BB BI, and a restating Ebury."""
+    m = {"00000000": {"name": "BCO DO BRASIL S.A.", "lines": {"credito": 885.0, "patrimonio_liquido": 175.0}},
+         "18520834": {"name": "UBS BB BI S.A.", "lines": {"patrimonio_liquido": 48.0, "disponibilidades": 0.5}},
+         "13059145": {"name": "EBURY", "lines": {"depositos": 31.0, "disponibilidades": 16.8}},
+         "30306294": {"name": "BANCO BTG PACTUAL S.A.", "lines": {"credito": 23.0}}}
+    m5 = {k: {**v, "lines": dict(v["lines"])} for k, v in m.items()}
+    m5["00000000"]["lines"]["credito"] = 880.0
+    return {202605: m5, 202606: m}
+
+
+def _contaminated():
+    return {"latest_month": 202606, "count": 5, "records": {
+        "bb": {"entity": "bb", "name": "UBS BB BI S.A.", "cnpj": "00000000", "pdd_stock": [{"quarter": 202606}],
+               "series": [{"month": 202605, "patrimonio_liquido": 48.0, "disponibilidades": 0.5},
+                          {"month": 202606, "patrimonio_liquido": 48.0, "disponibilidades": 0.5}]},
+        "ubs-bb": {"entity": "ubs-bb", "name": "UBS BB BI S.A.", "cnpj": "18520834",
+                   "series": [{"month": 202606, "patrimonio_liquido": 48.0, "disponibilidades": 0.5}]},
+        "ubs-bb-corretora": {"entity": "ubs-bb-corretora", "name": "UBS BB BI S.A.", "cnpj": "18520834",
+                             "series": [{"month": 202606, "patrimonio_liquido": 48.0, "disponibilidades": 0.5}]},
+        "btg-corretora": {"entity": "btg-corretora", "name": "BANCO BTG PACTUAL S.A.", "cnpj": "30306294",
+                          "series": [{"month": 202606, "credito": 23.0}]},
+        "ebury": {"entity": "ebury", "name": "EBURY", "cnpj": "13059145",
+                  "series": [{"month": 202606, "depositos": 31.0, "disponibilidades": 14.8}]}}}
+
+
+_OWNERS = {"00000000": "bb", "18520834": "ubs-bb", "30306294": "btg", "13059145": "ebury"}
+
+
+def test_repair_attribution_reattributes_restates_moves_drops_and_is_idempotent():
+    orig = _contaminated()
+    new, changes = bal.repair_attribution(orig, months=_bulk(), owner_of=_OWNERS.get)
+    assert orig["records"]["bb"]["series"][0] == {"month": 202605, "patrimonio_liquido": 48.0,
+                                                  "disponibilidades": 0.5}   # input not mutated
+    bb = new["records"]["bb"]
+    assert bb["series"] == [{"month": 202605, "credito": 880.0, "patrimonio_liquido": 175.0},
+                            {"month": 202606, "credito": 885.0, "patrimonio_liquido": 175.0}]
+    assert bb["name"] == "BCO DO BRASIL S.A." and bb["pdd_stock"] == [{"quarter": 202606}]
+    re = [c for c in changes if c["op"] == "reattribute_point"]
+    assert {(c["month"], c["from"]) for c in re} == {(202605, "18520834"), (202606, "18520834")}
+    # Ebury's stored row is nobody's: BCB republished the month
+    st = [c for c in changes if c["op"] == "restate_point"]
+    assert [(c["entity"], c["after"]["disponibilidades"]) for c in st] == [("ebury", 16.8)]
+    # a corretora holding its bank's CNPJ: dropped when the owner has a record, moved when not
+    assert "ubs-bb-corretora" not in new["records"] and "ubs-bb" in new["records"]
+    assert "btg-corretora" not in new["records"] and new["records"]["btg"]["entity"] == "btg"
+    assert new["records"]["btg"]["series"] == [{"month": 202606, "credito": 23.0}]
+    assert new["count"] == 4 and new["attribution_repair"]["tag"] == bal.ATTRIBUTION_TAG
+    again, changes2 = bal.repair_attribution(new, months=_bulk(), owner_of=_OWNERS.get)
+    assert changes2 == [] and again["records"] == new["records"]
+
+
+def test_repair_attribution_leaves_unresolved_and_absent_alone():
+    idx = {"records": {"xp": {"entity": "xp", "name": "BCO XP S.A.", "cnpj": "33264668",
+                              "series": [{"month": 202606, "credito": 9.0}]}}}
+    new, changes = bal.repair_attribution(idx, months=_bulk(), owner_of=lambda c: None)
+    assert changes == [] and new["records"] == idx["records"]
+
+
+def test_run_attribution_repair_dry_run_then_apply_backs_up_once(monkeypatch):
+    monkeypatch.setattr(bal, "fetch_month", lambda ym: _bulk()[ym])
+    s3 = _S3(_contaminated())
+    out = bal.run_attribution_repair("b", s3=s3, owner_of=_OWNERS.get)
+    assert out["status"] == "dry_run" and s3.puts == [] and out["months"] == [202605, 202606]
+    assert out["by_op"] == {"move_record": 1, "drop_record": 1, "reattribute_point": 2,
+                            "restate_point": 1, "set_name": 1}
+    out = bal.run_attribution_repair("b", s3=s3, owner_of=_OWNERS.get, apply=True)
+    assert out["status"] == "applied" and s3.puts == [bal.ATTRIBUTION_BACKUP_KEY, bal.INDEX_KEY]
+    assert json.loads(s3.objs[bal.ATTRIBUTION_BACKUP_KEY])["records"]["bb"]["name"] == "UBS BB BI S.A."
+    out2 = bal.run_attribution_repair("b", s3=s3, owner_of=_OWNERS.get, apply=True)
+    assert out2["changes"] == 0 and s3.puts == [bal.ATTRIBUTION_BACKUP_KEY, bal.INDEX_KEY]
+
+
+def test_run_attribution_repair_refuses_when_the_registry_is_down(monkeypatch):
+    monkeypatch.setattr(bal, "fetch_month", lambda ym: _bulk()[ym])
+    s3 = _S3(_contaminated())
+    out = bal.run_attribution_repair("b", s3=s3, owner_of=lambda c: None, apply=True)
+    assert out["status"] == "error" and s3.puts == []
+
+
+def test_lambda_attribution_repair_is_a_dry_run_unless_apply_is_literally_true(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(bal, "run_attribution_repair", lambda bucket, apply: seen.update(a=apply) or {})
+    bal.lambda_handler({"repair_attribution": {"apply": "true"}}, None)
+    assert seen == {"a": False}

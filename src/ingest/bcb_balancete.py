@@ -201,7 +201,7 @@ def append_month(index: dict[str, Any] | None, ym: int, per_entity: dict[str, di
 def _store_meta(index: dict[str, Any] | None) -> dict[str, Any]:
     """Top-level fields that document the store's definitions (kept on every write)."""
     meta = {k: v for k, v in (index or {}).items()
-            if k in ("latest_pdd_quarter", "pdd_repair")}
+            if k in ("latest_pdd_quarter", "pdd_repair", "attribution_repair")}
     return {**meta,
             "line_map": {**LINE_CODES, OUTROS_KEY: "+".join(sorted(OUTROS_CREDITOS_PDD_CODES)),
                          "pdd": PDD_LINE_SOURCE},
@@ -509,15 +509,147 @@ def run_repair(bucket: str, *, quarters: list[int], apply: bool = False,
     return summary
 
 
+# --- one-off repair of points attributed to the wrong institution (pre-#149) -----------
+#
+# Audit 2026-11-29 (every stored point vs the bulk file for the record's ``cnpj``): the
+# pre-#149 name path wrote a sister institution's lines under an entity, and the store is
+# append-only, so the first wrong write stuck. ``bb`` held UBS BB BI (18520834), ``bmg`` held
+# BMG Consignado (50585090), ``c6`` held C6 Consig (61348538) — 202604..202606 each — and
+# ``ebury`` 202606 disagreed with BCB's republished file. Separately, 15 records hold a CNPJ the
+# registry now assigns to another entity (``btg-corretora``/``btag11`` carry Banco BTG Pactual,
+# ``ubs-bb-corretora`` carries UBS BB BI, ``morgan`` carries J.P. Morgan …): the name spray.
+
+ATTRIBUTION_TAG = "attribution-cnpj-397"
+ATTRIBUTION_BACKUP_KEY = f"backups/balancete/{ATTRIBUTION_TAG}/index.json"
+_POINT_LINES = (*LINE_CODES, OUTROS_KEY)
+
+
+def _point_lines(p: dict[str, Any]) -> dict[str, Any]:
+    return {k: p[k] for k in _POINT_LINES if p.get(k) is not None}
+
+
+def repair_attribution(index: dict[str, Any], *, months: dict[int, dict[str, dict[str, Any]]],
+                       owner_of: Callable[[str], str | None],
+                       today: dt.date | None = None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Make every stored point equal the bulk file of its record's CNPJ. Returns (new index,
+    change list). Idempotent; the input is not mutated.
+
+    1. A record whose ``cnpj`` the registry assigns to **another** entity (``owner_of``) is
+       moved to that entity when it has no record of its own, else dropped (the owner already
+       holds the same institution). A CNPJ that resolves to nobody keeps its record.
+    2. A point whose lines differ from ``months[m][cnpj]`` takes the bulk lines:
+       ``reattribute_point`` when the stored lines are another CNPJ's row that month (``from``
+       names it), ``restate_point`` otherwise (BCB republished the file). A CNPJ absent from a
+       month's file leaves the point alone.
+    3. The record's name follows its CNPJ's name in the latest fetched month.
+    """
+    import copy
+
+    today = today or dt.date.today()
+    idx = copy.deepcopy(index or {})
+    recs: dict[str, dict[str, Any]] = idx.get("records") or {}
+    changes: list[dict[str, Any]] = []
+    for eid in sorted(recs):
+        entry = recs[eid]
+        owner = owner_of(entry.get("cnpj") or "")
+        if not owner or owner == eid:
+            continue
+        del recs[eid]
+        if owner in recs:
+            changes.append({"entity": eid, "op": "drop_record", "cnpj": entry.get("cnpj"), "owner": owner})
+        else:
+            recs[owner] = {**entry, "entity": owner}
+            changes.append({"entity": eid, "op": "move_record", "cnpj": entry.get("cnpj"), "to": owner})
+    latest = max(months) if months else None
+    for eid in sorted(recs):
+        entry = recs[eid]
+        cnpj = entry.get("cnpj")
+        if not cnpj:
+            continue
+        for i, p in enumerate(entry.get("series") or []):
+            month = months.get(int(p.get("month") or 0))
+            src = (month or {}).get(cnpj)
+            if not src:
+                continue
+            got, want = _point_lines(p), dict(src.get("lines") or {})
+            if got == want:
+                continue
+            frm = sorted(c for c, r in month.items() if c != cnpj and (r.get("lines") or {}) == got)
+            entry["series"][i] = {**{k: v for k, v in p.items() if k not in _POINT_LINES}, **want}
+            changes.append({"entity": eid, "month": p["month"], "cnpj": cnpj,
+                            "op": "reattribute_point" if frm else "restate_point",
+                            **({"from": frm[0], "from_name": month[frm[0]].get("name")} if frm else {}),
+                            "before": got, "after": want})
+        name = ((months.get(latest) or {}).get(cnpj) or {}).get("name") if latest else None
+        if name and entry.get("name") != name:
+            changes.append({"entity": eid, "op": "set_name", "before": entry.get("name"), "after": name})
+            entry["name"] = name
+    idx["records"] = recs
+    idx["count"] = len(recs)
+    idx.update(_store_meta(idx))
+    if changes:
+        idx["attribution_repair"] = {"tag": ATTRIBUTION_TAG, "on": today.isoformat(), "changes": len(changes)}
+    return idx, changes
+
+
+def run_attribution_repair(bucket: str, *, apply: bool = False, s3: Any | None = None,
+                           owner_of: Callable[[str], str | None] | None = None,
+                           today: dt.date | None = None) -> dict[str, Any]:
+    """Dry run by default: fetch every stored month's bulk file, compare, report. With ``apply``:
+    back the index up once to ``ATTRIBUTION_BACKUP_KEY`` (never overwritten), then publish.
+    Refuses to run when the CNPJ registry answers for none of the stored CNPJs (a registry
+    outage would otherwise read as "nobody owns anything" and hide every move/drop)."""
+    import boto3
+
+    s3 = s3 or boto3.client("s3")
+    if owner_of is None:
+        from src.synth.entities import resolve_by_cnpj as owner_of
+    index = load_index(bucket, s3=s3)
+    if not index.get("records"):
+        return {"status": "error", "reason": "empty or unreadable index"}
+    owners = {e.get("cnpj"): owner_of(e.get("cnpj") or "") for e in index["records"].values()}
+    if not any(owners.values()):
+        return {"status": "error", "reason": "CNPJ registry resolved none of the stored CNPJs"}
+    wanted = sorted({int(p["month"]) for e in index["records"].values() for p in e.get("series") or []})
+    months = {ym: fetch_month(ym) for ym in wanted}
+    new, changes = repair_attribution(index, months=months, owner_of=lambda c: owners.get(c), today=today)
+    ops = ("move_record", "drop_record", "reattribute_point", "restate_point", "set_name")
+    summary: dict[str, Any] = {
+        "status": "dry_run", "months": wanted, "records_before": len(index["records"]),
+        "records_after": len(new["records"]), "changes": len(changes),
+        "by_op": {op: sum(1 for c in changes if c["op"] == op) for op in ops},
+        "cnpj_unresolved": sorted(eid for eid, e in new["records"].items() if not owners.get(e.get("cnpj"))),
+        "absent_from_bulk": sorted({f"{eid}:{p['month']}" for eid, e in new["records"].items()
+                                    for p in e.get("series") or []
+                                    if e.get("cnpj") not in months.get(int(p["month"]), {})}),
+        "change_list": changes,
+    }
+    if apply and changes:
+        try:
+            s3.head_object(Bucket=bucket, Key=ATTRIBUTION_BACKUP_KEY)
+            summary["backup"] = f"kept existing s3://{bucket}/{ATTRIBUTION_BACKUP_KEY}"
+        except Exception:
+            s3.put_object(Bucket=bucket, Key=ATTRIBUTION_BACKUP_KEY,
+                          Body=json.dumps(index, ensure_ascii=False, indent=2).encode("utf-8"),
+                          ContentType="application/json")
+            summary["backup"] = f"s3://{bucket}/{ATTRIBUTION_BACKUP_KEY}"
+        summary["published"] = publish(new, bucket, s3=s3)
+        summary["status"] = "applied"
+    return summary
+
+
 def lambda_handler(event: dict[str, Any] | None, context: Any) -> dict[str, Any]:
     """OncaFinancialsPipeline BalanceteTask (ADR 022 Phase 2). `{"months":[YYYYMM,...]}` backfills.
     `{"repair_pdd": {"quarters": [YYYYMM, ...], "apply": false}}` runs the one-off PDD repair
-    (dry run unless ``apply`` is true)."""
+    (dry run unless ``apply`` is true). ``{"repair_attribution": {"apply": false}}`` re-derives every
+    stored point from the bulk file of its record's CNPJ (same dry-run rule)."""
     import os
 
     bucket = os.environ.get("ONCA_DIGESTS_BUCKET")
     ev = event or {}
-    if ev.get("repair_pdd"):
+    if ev.get("repair_attribution"):
+        body = run_attribution_repair(bucket, apply=ev["repair_attribution"].get("apply") is True)
+    elif ev.get("repair_pdd"):
         rp = ev["repair_pdd"]
         body = run_repair(bucket, quarters=[int(q) for q in rp.get("quarters") or []],
                           apply=rp.get("apply") is True)
