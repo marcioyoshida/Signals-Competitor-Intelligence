@@ -42,12 +42,22 @@ CREDIT_SEGMENTS = frozenset({
     "Sociedade de Crédito Direto", "Sociedade de Crédito ao Microempreendedor",
     "Companhia Hipotecária", "Sociedade de Crédito Imobiliário",
     "Sociedade de Crédito Imobiliário - Repassadora"})
+COOPERATIVE_SEGMENTS = frozenset({"Cooperativa de Crédito"})
+# Per-institution monthly balancete (any CNPJ, cooperatives included; no bulk file covers them).
+INDIVIDUAL_URL = ("https://www4.bcb.gov.br/fis/cosif/cont/balan/individualizados/"
+                  "{ym}/4010/{ym}-4010-{cnpj8}.ZIP")
+INDIVIDUAL_LAGS = (1, 2, 3, 6, 12)
 BANK_SEGMENTS = frozenset({"Banco Múltiplo", "Banco Comercial", "Banco de Investimento",
                            "Banco de Desenvolvimento", "Caixa Econômica Estadual"})
 EVENT_GAP_DAYS = 730
 GO_MIN = 30
-_STOP = {"banco", "bco", "s.a.", "s/a", "sa", "s.a", "de", "do", "da", "dos", "cia", "companhia",
-         "sociedade", "credito", "crédito", "financiamento", "e", "investimento", "investimentos"}
+_STOP = {"banco", "bco", "s.a.", "s/a", "sa", "s.a", "de", "do", "da", "dos", "das", "cia", "companhia",
+         "sociedade", "credito", "crédito", "financiamento", "e", "investimento", "investimentos",
+         "cooperativa", "economia", "mutuo", "mútuo", "rural", "livre", "admissao", "admissão",
+         "associados", "poupanca", "poupança", "servicos", "serviços", "financeiros", "ltda",
+         "ltda.", "empregados", "servidores", "profissionais", "administradora", "consorcio",
+         "consórcio", "consorcios", "consórcios", "distribuidora", "corretora", "titulos",
+         "títulos", "valores", "mobiliarios", "mobiliários", "cambio", "câmbio"}
 
 
 def cosif_url(ym: int, family: str = "Bancos") -> str:
@@ -124,6 +134,18 @@ def attach_cosif(evs: list[dict[str, Any]], presence: Mapping[int, Mapping[str, 
         e["cosif_snapshots"] = snaps
         e["credit"] = e.get("segment") in CREDIT_SEGMENTS
         e["bank"] = e.get("segment") in BANK_SEGMENTS
+        e["lender"] = e["credit"] or e.get("segment") in COOPERATIVE_SEGMENTS
+    return evs
+
+
+def attach_individual(evs: list[dict[str, Any]], found: Mapping[str, int | None]) -> list[dict[str, Any]]:
+    """Add family ``I`` (per-institution balancete, ``INDIVIDUAL_URL``) for events the bulk files
+    miss. ``found`` maps cnpj8 to the base month found in the 12 months before, or None."""
+    for e in evs:
+        ym = found.get(e["cnpj8"])
+        if ym and "I" not in e["cosif"]:
+            e["cosif"] = sorted(e["cosif"] + ["I"])
+            e["individual_month"] = ym
     return evs
 
 
@@ -133,11 +155,14 @@ def name_root(name: str | None) -> str:
 
 
 def episodes(evs: Iterable[Mapping[str, Any]], months: int = 24) -> list[dict[str, Any]]:
-    """Group episodes: same decree date, or same name root within ``months``."""
+    """Group episodes. Same name root (generic words dropped) within ``months``, or a decree
+    on the same day as another BANK's (Rural's four banks, 2013-08-02). Unrelated non-banks
+    decreed in one batch stay separate."""
     eps: list[dict[str, Any]] = []
     for e in sorted(evs, key=lambda e: e["event_date"]):
         d, root = dt.date.fromisoformat(e["event_date"]), name_root(e.get("name"))
-        hit = next((x for x in eps if x["date"] == e["event_date"]
+        bank = e.get("segment") in BANK_SEGMENTS
+        hit = next((x for x in eps if (bank and x["bank"] and x["date"] == e["event_date"])
                     or (root and root in x["roots"]
                         and (d - dt.date.fromisoformat(x["last"])).days <= months * 31)), None)
         if hit:
@@ -145,8 +170,8 @@ def episodes(evs: Iterable[Mapping[str, Any]], months: int = 24) -> list[dict[st
             hit["roots"].add(root)
             hit["last"] = e["event_date"]
             continue
-        eps.append({"date": e["event_date"], "last": e["event_date"], "roots": {root},
-                    "members": [e["cnpj8"]]})
+        eps.append({"date": e["event_date"], "last": e["event_date"], "roots": {root} - {""},
+                    "members": [e["cnpj8"]], "bank": bank})
     return [{"date": x["date"], "members": x["members"]} for x in eps]
 
 
@@ -154,6 +179,7 @@ def count(evs: list[Mapping[str, Any]]) -> dict[str, Any]:
     """The M0 counts behind the go/no-go, per scope."""
     scopes = {"bank_file": [e for e in evs if "B" in e.get("cosif", [])],
               "credit_institutions": [e for e in evs if e.get("cosif") and e.get("credit")],
+              "lenders": [e for e in evs if e.get("cosif") and e.get("lender")],
               "any_cosif": [e for e in evs if e.get("cosif")]}
     return {k: {"institution_events": len(v), "independent_episodes": len(episodes(v))}
             for k, v in scopes.items()} | {"all_events": len(evs)}

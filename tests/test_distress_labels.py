@@ -48,15 +48,35 @@ def test_intervention_then_liquidation_is_one_event():
     assert evs[0]["chain"][0]["source"].endswith("identificador=2120")
 
 
-def test_group_episodes_same_day_and_same_name_root():
-    evs = [{"cnpj8": "1", "name": "BANCO RURAL S.A.", "event_date": "2013-08-02"},
-           {"cnpj8": "2", "name": "BANCO SIMPLES S.A.", "event_date": "2013-08-02"},
-           {"cnpj8": "3", "name": "BANCO MASTER S/A", "event_date": "2025-11-18"},
-           {"cnpj8": "4", "name": "BANCO MASTER MÚLTIPLO S.A.", "event_date": "2026-03-17"},
-           {"cnpj8": "5", "name": "BANCO PLENO S.A.", "event_date": "2026-02-18"}]
+def test_group_episodes_same_day_banks_and_same_name_root():
+    B = "Banco Múltiplo"
+    evs = [{"cnpj8": "1", "name": "BANCO RURAL S.A.", "segment": B, "event_date": "2013-08-02"},
+           {"cnpj8": "2", "name": "BANCO SIMPLES S.A.", "segment": B, "event_date": "2013-08-02"},
+           {"cnpj8": "3", "name": "BANCO MASTER S/A", "segment": "Banco Comercial", "event_date": "2025-11-18"},
+           {"cnpj8": "4", "name": "BANCO MASTER MÚLTIPLO S.A.", "segment": B, "event_date": "2026-03-17"},
+           {"cnpj8": "5", "name": "BANCO PLENO S.A.", "segment": B, "event_date": "2026-02-18"}]
     eps = dl.episodes(evs)
     assert [e["members"] for e in eps] == [["1", "2"], ["3", "4"], ["5"]]
     assert dl.name_root("BANCO MASTER DE INVESTIMENTO S.A.") == "master"
+
+
+def test_unrelated_same_day_non_banks_and_cooperatives_stay_separate():
+    C = "Cooperativa de Crédito"
+    evs = [{"cnpj8": "1", "name": "PORTOCRED S.A. - CREDITO, FINANCIAMENTO", "segment": "Sociedade de Crédito, Financiamento e Investimento", "event_date": "2023-02-15"},
+           {"cnpj8": "2", "name": "COOPERATIVA DE ECONOMIA E CRÉDITO MÚTUO DOS SERVIDORES X", "segment": C, "event_date": "2023-02-15"},
+           {"cnpj8": "3", "name": "COOPERATIVA DE CRÉDITO RURAL DO PANTANAL", "segment": C, "event_date": "2023-06-01"},
+           {"cnpj8": "4", "name": "COOPERATIVA DE CRÉDITO RURAL CAZOLA", "segment": C, "event_date": "2023-09-01"}]
+    assert len(dl.episodes(evs)) == 4                      # "cooperativa", "crédito", "rural" are not a group name
+    assert dl.name_root("COOPERATIVA DE CRÉDITO RURAL DO PANTANAL") == "pantanal"
+
+
+def test_attach_individual_adds_the_per_institution_family():
+    evs = dl.attach_cosif([{"cnpj8": "11111111", "segment": "Cooperativa de Crédito", "event_date": "2018-09-05"},
+                           {"cnpj8": "22222222", "segment": "Administradora de Consórcio", "event_date": "2018-10-05"}], {})
+    dl.attach_individual(evs, {"11111111": 201808, "22222222": None})
+    assert evs[0]["cosif"] == ["I"] and evs[0]["individual_month"] == 201808 and evs[0]["lender"]
+    assert evs[1]["cosif"] == [] and not evs[1]["lender"]
+    assert dl.INDIVIDUAL_URL.format(ym=201808, cnpj8="11111111").endswith("/201808/4010/201808-4010-11111111.ZIP")
 
 
 def _zip(text: str) -> io.BytesIO:

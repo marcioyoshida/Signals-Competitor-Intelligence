@@ -18,11 +18,15 @@
   },
   "credit_institutions": {
    "institution_events": 29,
-   "independent_episodes": 22
+   "independent_episodes": 23
+  },
+  "lenders": {
+   "institution_events": 40,
+   "independent_episodes": 34
   },
   "any_cosif": {
-   "institution_events": 70,
-   "independent_episodes": 44
+   "institution_events": 97,
+   "independent_episodes": 85
   },
   "all_events": 117
  },
@@ -192,7 +196,12 @@
    {
     "date": "2023-02-15",
     "members": [
-     "01800019",
+     "01800019"
+    ]
+   },
+   {
+    "date": "2023-02-15",
+    "members": [
      "12865507"
     ]
    },
@@ -235,6 +244,218 @@
      "34991938"
     ]
    }
+  ],
+  "lenders": [
+   {
+    "date": "2011-04-28",
+    "members": [
+     "43717511"
+    ]
+   },
+   {
+    "date": "2011-09-15",
+    "members": [
+     "01432688"
+    ]
+   },
+   {
+    "date": "2011-12-02",
+    "members": [
+     "03456984"
+    ]
+   },
+   {
+    "date": "2012-03-15",
+    "members": [
+     "86927324"
+    ]
+   },
+   {
+    "date": "2012-06-04",
+    "members": [
+     "62136254"
+    ]
+   },
+   {
+    "date": "2012-09-14",
+    "members": [
+     "33876475"
+    ]
+   },
+   {
+    "date": "2012-09-27",
+    "members": [
+     "05950221"
+    ]
+   },
+   {
+    "date": "2012-10-19",
+    "members": [
+     "32254138"
+    ]
+   },
+   {
+    "date": "2012-12-06",
+    "members": [
+     "04430100"
+    ]
+   },
+   {
+    "date": "2013-01-17",
+    "members": [
+     "07311814"
+    ]
+   },
+   {
+    "date": "2013-03-08",
+    "members": [
+     "04428988"
+    ]
+   },
+   {
+    "date": "2013-08-02",
+    "members": [
+     "10995587",
+     "32173023",
+     "33074683",
+     "33124959"
+    ]
+   },
+   {
+    "date": "2013-10-24",
+    "members": [
+     "07042196"
+    ]
+   },
+   {
+    "date": "2014-07-25",
+    "members": [
+     "10494944"
+    ]
+   },
+   {
+    "date": "2015-08-13",
+    "members": [
+     "27937333"
+    ]
+   },
+   {
+    "date": "2016-01-08",
+    "members": [
+     "09391857"
+    ]
+   },
+   {
+    "date": "2017-03-24",
+    "members": [
+     "01869822"
+    ]
+   },
+   {
+    "date": "2018-01-18",
+    "members": [
+     "02191265"
+    ]
+   },
+   {
+    "date": "2018-05-04",
+    "members": [
+     "00253448"
+    ]
+   },
+   {
+    "date": "2018-05-22",
+    "members": [
+     "10372647"
+    ]
+   },
+   {
+    "date": "2018-09-05",
+    "members": [
+     "00315406"
+    ]
+   },
+   {
+    "date": "2020-02-13",
+    "members": [
+     "27406222"
+    ]
+   },
+   {
+    "date": "2021-03-11",
+    "members": [
+     "10694628"
+    ]
+   },
+   {
+    "date": "2023-02-15",
+    "members": [
+     "01800019"
+    ]
+   },
+   {
+    "date": "2023-02-15",
+    "members": [
+     "05460750"
+    ]
+   },
+   {
+    "date": "2023-02-15",
+    "members": [
+     "12865507"
+    ]
+   },
+   {
+    "date": "2025-11-18",
+    "members": [
+     "09526594",
+     "33923798",
+     "58497702",
+     "33884941"
+    ]
+   },
+   {
+    "date": "2026-01-21",
+    "members": [
+     "23862762"
+    ]
+   },
+   {
+    "date": "2026-02-18",
+    "members": [
+     "61024352"
+    ]
+   },
+   {
+    "date": "2026-03-11",
+    "members": [
+     "48430050"
+    ]
+   },
+   {
+    "date": "2026-03-27",
+    "members": [
+     "39416705"
+    ]
+   },
+   {
+    "date": "2026-04-16",
+    "members": [
+     "05491616"
+    ]
+   },
+   {
+    "date": "2026-08-14",
+    "members": [
+     "34991938"
+    ]
+   },
+   {
+    "date": "2026-10-16",
+    "members": [
+     "20833992"
+    ]
+   }
   ]
  },
  "events": [
@@ -255,13 +476,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1820"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     200906,
     200912
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false,
+   "individual_month": 200912
   },
   {
    "cnpj8": "48699607",
@@ -286,7 +511,8 @@
     201006
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "81161531",
@@ -305,13 +531,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1841"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     200912,
     201006
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false,
+   "individual_month": 201006
   },
   {
    "cnpj8": "27148394",
@@ -330,13 +560,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1843"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     200912,
     201006
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false,
+   "individual_month": 201006
   },
   {
    "cnpj8": "37622206",
@@ -361,7 +595,8 @@
     201012
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "44495851",
@@ -380,13 +615,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1862"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     201006,
     201012
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false,
+   "individual_month": 201012
   },
   {
    "cnpj8": "67212035",
@@ -413,7 +652,8 @@
     201012
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "00861397",
@@ -438,7 +678,8 @@
     201012
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "62122718",
@@ -465,7 +706,8 @@
     201012
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "00065180",
@@ -499,7 +741,8 @@
     201012
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "27839869",
@@ -533,7 +776,8 @@
     201012
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "33933789",
@@ -567,7 +811,8 @@
     201012
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "43717511",
@@ -603,7 +848,8 @@
     201012
    ],
    "credit": true,
-   "bank": true
+   "bank": true,
+   "lender": true
   },
   {
    "cnpj8": "36946317",
@@ -628,7 +874,8 @@
     201012
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": true
   },
   {
    "cnpj8": "33739715",
@@ -653,7 +900,8 @@
     201106
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "01432688",
@@ -689,7 +937,8 @@
     201106
    ],
    "credit": true,
-   "bank": false
+   "bank": false,
+   "lender": true
   },
   {
    "cnpj8": "01581283",
@@ -725,7 +974,8 @@
     201106
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "09135516",
@@ -759,7 +1009,8 @@
     201106
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "22981286",
@@ -778,13 +1029,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1962"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     201012,
     201106
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false,
+   "individual_month": 201106
   },
   {
    "cnpj8": "35222090",
@@ -818,7 +1073,8 @@
     201106
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "64476807",
@@ -837,13 +1093,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=1961"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     201012,
     201106
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false,
+   "individual_month": 201009
   },
   {
    "cnpj8": "03456984",
@@ -870,7 +1130,8 @@
     201106
    ],
    "credit": true,
-   "bank": false
+   "bank": false,
+   "lender": true
   },
   {
    "cnpj8": "61822052",
@@ -895,7 +1156,8 @@
     201106
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "86927324",
@@ -914,13 +1176,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2040"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     201106,
     201112
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": true,
+   "individual_month": 201112
   },
   {
    "cnpj8": "04169504",
@@ -956,7 +1222,8 @@
     201112
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "06227606",
@@ -990,7 +1257,8 @@
     201112
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "13225116",
@@ -1024,7 +1292,8 @@
     201112
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "62136254",
@@ -1060,7 +1329,8 @@
     201112
    ],
    "credit": true,
-   "bank": true
+   "bank": true,
+   "lender": true
   },
   {
    "cnpj8": "62382908",
@@ -1096,7 +1366,8 @@
     201112
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "68726611",
@@ -1123,7 +1394,8 @@
     201206
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "92885631",
@@ -1150,7 +1422,8 @@
     201206
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "33876475",
@@ -1177,7 +1450,8 @@
     201206
    ],
    "credit": true,
-   "bank": true
+   "bank": true,
+   "lender": true
   },
   {
    "cnpj8": "05950221",
@@ -1196,13 +1470,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2105"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     201112,
     201206
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": true,
+   "individual_month": 201206
   },
   {
    "cnpj8": "32254138",
@@ -1238,7 +1516,8 @@
     201206
    ],
    "credit": true,
-   "bank": true
+   "bank": true,
+   "lender": true
   },
   {
    "cnpj8": "04430100",
@@ -1257,13 +1536,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2140"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     201112,
     201206
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": true,
+   "individual_month": 201209
   },
   {
    "cnpj8": "07311814",
@@ -1290,7 +1573,8 @@
     201212
    ],
    "credit": true,
-   "bank": false
+   "bank": false,
+   "lender": true
   },
   {
    "cnpj8": "55489553",
@@ -1315,7 +1599,8 @@
     201212
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "81246688",
@@ -1334,13 +1619,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2160"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     201206,
     201212
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false,
+   "individual_month": 201212
   },
   {
    "cnpj8": "04428988",
@@ -1359,13 +1648,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2180"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     201206,
     201212
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": true,
+   "individual_month": 201212
   },
   {
    "cnpj8": "10995587",
@@ -1392,7 +1685,8 @@
     201306
    ],
    "credit": true,
-   "bank": true
+   "bank": true,
+   "lender": true
   },
   {
    "cnpj8": "17360777",
@@ -1419,7 +1713,8 @@
     201306
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "32173023",
@@ -1446,7 +1741,8 @@
     201306
    ],
    "credit": true,
-   "bank": true
+   "bank": true,
+   "lender": true
   },
   {
    "cnpj8": "33074683",
@@ -1473,7 +1769,8 @@
     201306
    ],
    "credit": true,
-   "bank": true
+   "bank": true,
+   "lender": true
   },
   {
    "cnpj8": "33124959",
@@ -1500,7 +1797,8 @@
     201306
    ],
    "credit": true,
-   "bank": true
+   "bank": true,
+   "lender": true
   },
   {
    "cnpj8": "07042196",
@@ -1519,13 +1817,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=2220"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     201212,
     201306
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": true,
+   "individual_month": 201309
   },
   {
    "cnpj8": "92005685",
@@ -1550,7 +1852,8 @@
     201312
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "36031169",
@@ -1575,7 +1878,8 @@
     201312
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "10494944",
@@ -1602,7 +1906,8 @@
     201406
    ],
    "credit": true,
-   "bank": false
+   "bank": false,
+   "lender": true
   },
   {
    "cnpj8": "51260933",
@@ -1627,7 +1932,8 @@
     201406
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "17312786",
@@ -1654,7 +1960,8 @@
     201406
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "10838114",
@@ -1681,7 +1988,8 @@
     201406
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "34562942",
@@ -1708,7 +2016,8 @@
     201406
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "25529983",
@@ -1727,13 +2036,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100088"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     201406,
     201412
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false,
+   "individual_month": 201412
   },
   {
    "cnpj8": "27937333",
@@ -1760,7 +2073,8 @@
     201506
    ],
    "credit": true,
-   "bank": true
+   "bank": true,
+   "lender": true
   },
   {
    "cnpj8": "06917793",
@@ -1787,7 +2101,8 @@
     201506
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "15230501",
@@ -1814,7 +2129,8 @@
     201506
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "19878228",
@@ -1841,7 +2157,8 @@
     201506
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "35602606",
@@ -1868,7 +2185,8 @@
     201506
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "69251239",
@@ -1895,7 +2213,8 @@
     201506
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "43653450",
@@ -1922,7 +2241,8 @@
     201506
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "74451022",
@@ -1949,7 +2269,8 @@
     201512
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "09391857",
@@ -1976,7 +2297,8 @@
     201512
    ],
    "credit": true,
-   "bank": true
+   "bank": true,
+   "lender": true
   },
   {
    "cnpj8": "69273308",
@@ -1995,13 +2317,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100147"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     201506,
     201512
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false,
+   "individual_month": 201512
   },
   {
    "cnpj8": "74073974",
@@ -2028,7 +2354,8 @@
     201512
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "01869822",
@@ -2047,13 +2374,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100180"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     201606,
     201612
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": true,
+   "individual_month": 201702
   },
   {
    "cnpj8": "03882245",
@@ -2078,7 +2409,8 @@
     201706
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "67391821",
@@ -2105,7 +2437,8 @@
     201706
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "02191265",
@@ -2124,13 +2457,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100240"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     201706,
     201712
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": true,
+   "individual_month": 201712
   },
   {
    "cnpj8": "00253448",
@@ -2157,7 +2494,8 @@
     201712
    ],
    "credit": true,
-   "bank": true
+   "bank": true,
+   "lender": true
   },
   {
    "cnpj8": "10372647",
@@ -2184,7 +2522,8 @@
     201712
    ],
    "credit": true,
-   "bank": false
+   "bank": false,
+   "lender": true
   },
   {
    "cnpj8": "33918160",
@@ -2211,7 +2550,8 @@
     201712
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "00315406",
@@ -2230,13 +2570,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100284"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     201712,
     201806
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": true,
+   "individual_month": 201808
   },
   {
    "cnpj8": "61769790",
@@ -2263,7 +2607,8 @@
     201806
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "81269516",
@@ -2282,13 +2627,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100300"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     201712,
     201806
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false,
+   "individual_month": 201809
   },
   {
    "cnpj8": "33968066",
@@ -2315,7 +2664,8 @@
     201906
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "20283069",
@@ -2342,7 +2692,8 @@
     201906
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "57582264",
@@ -2369,7 +2720,8 @@
     201906
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "05452073",
@@ -2396,7 +2748,8 @@
     201906
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "69078350",
@@ -2423,7 +2776,8 @@
     201906
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "27406222",
@@ -2450,7 +2804,8 @@
     201912
    ],
    "credit": true,
-   "bank": false
+   "bank": false,
+   "lender": true
   },
   {
    "cnpj8": "28156214",
@@ -2477,7 +2832,8 @@
     201912
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "91984633",
@@ -2496,13 +2852,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100380"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     201912,
     202006
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false,
+   "individual_month": 202010
   },
   {
    "cnpj8": "10694628",
@@ -2529,7 +2889,8 @@
     202012
    ],
    "credit": true,
-   "bank": false
+   "bank": false,
+   "lender": true
   },
   {
    "cnpj8": "02798858",
@@ -2548,13 +2909,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100422"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     202012,
     202106
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false,
+   "individual_month": 202110
   },
   {
    "cnpj8": "01800019",
@@ -2581,7 +2946,8 @@
     202212
    ],
    "credit": true,
-   "bank": false
+   "bank": false,
+   "lender": true
   },
   {
    "cnpj8": "03765340",
@@ -2600,13 +2966,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100448"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     202206,
     202212
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false,
+   "individual_month": 202301
   },
   {
    "cnpj8": "05460750",
@@ -2625,13 +2995,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100447"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     202206,
     202212
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": true,
+   "individual_month": 202212
   },
   {
    "cnpj8": "12865507",
@@ -2658,7 +3032,8 @@
     202212
    ],
    "credit": true,
-   "bank": false
+   "bank": false,
+   "lender": true
   },
   {
    "cnpj8": "59615005",
@@ -2685,7 +3060,8 @@
     202212
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "61444949",
@@ -2712,7 +3088,8 @@
     202306
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "01659838",
@@ -2731,13 +3108,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100500"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     202306,
     202312
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false,
+   "individual_month": 202403
   },
   {
    "cnpj8": "50827237",
@@ -2756,13 +3137,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100520"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     202312,
     202406
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false,
+   "individual_month": 202411
   },
   {
    "cnpj8": "09526594",
@@ -2789,7 +3174,8 @@
     202506
    ],
    "credit": true,
-   "bank": true
+   "bank": true,
+   "lender": true
   },
   {
    "cnpj8": "33886862",
@@ -2816,7 +3202,8 @@
     202506
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "33923798",
@@ -2843,7 +3230,8 @@
     202506
    ],
    "credit": true,
-   "bank": true
+   "bank": true,
+   "lender": true
   },
   {
    "cnpj8": "58497702",
@@ -2870,7 +3258,8 @@
     202506
    ],
    "credit": true,
-   "bank": true
+   "bank": true,
+   "lender": true
   },
   {
    "cnpj8": "34829992",
@@ -2897,7 +3286,8 @@
     202512
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "92856905",
@@ -2924,7 +3314,8 @@
     202512
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "23862762",
@@ -2951,7 +3342,8 @@
     202512
    ],
    "credit": true,
-   "bank": false
+   "bank": false,
+   "lender": true
   },
   {
    "cnpj8": "02927433",
@@ -2978,7 +3370,8 @@
     202512
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "61024352",
@@ -3005,7 +3398,8 @@
     202512
    ],
    "credit": true,
-   "bank": true
+   "bank": true,
+   "lender": true
   },
   {
    "cnpj8": "48430050",
@@ -3032,7 +3426,8 @@
     202512
    ],
    "credit": true,
-   "bank": false
+   "bank": false,
+   "lender": true
   },
   {
    "cnpj8": "33884941",
@@ -3059,7 +3454,8 @@
     202512
    ],
    "credit": true,
-   "bank": true
+   "bank": true,
+   "lender": true
   },
   {
    "cnpj8": "17887874",
@@ -3086,7 +3482,8 @@
     202512
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "33171211",
@@ -3113,7 +3510,8 @@
     202512
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "39416705",
@@ -3140,7 +3538,8 @@
     202512
    ],
    "credit": true,
-   "bank": false
+   "bank": false,
+   "lender": true
   },
   {
    "cnpj8": "05491616",
@@ -3159,13 +3558,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100623"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     202506,
     202512
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": true,
+   "individual_month": 202603
   },
   {
    "cnpj8": "71677850",
@@ -3192,7 +3595,8 @@
     202512
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "00329598",
@@ -3219,7 +3623,8 @@
     202512
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "34991938",
@@ -3246,7 +3651,8 @@
     202606
    ],
    "credit": true,
-   "bank": false
+   "bank": false,
+   "lender": true
   },
   {
    "cnpj8": "87945218",
@@ -3265,13 +3671,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100660"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     202512,
     202606
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false,
+   "individual_month": 202602
   },
   {
    "cnpj8": "02671743",
@@ -3298,7 +3708,8 @@
     202606
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "67030395",
@@ -3325,7 +3736,8 @@
     202606
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "20833992",
@@ -3344,13 +3756,17 @@
      "source": "https://www.bcb.gov.br/api/servico/sitebcb/Regesp_Internet/Detalhamento?identificador=100664"
     }
    ],
-   "cosif": [],
+   "cosif": [
+    "I"
+   ],
    "cosif_snapshots": [
     202512,
     202606
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": true,
+   "individual_month": 202510
   },
   {
    "cnpj8": "53822116",
@@ -3377,7 +3793,8 @@
     202606
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   },
   {
    "cnpj8": "08482873",
@@ -3402,7 +3819,8 @@
     202606
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": true
   },
   {
    "cnpj8": "61550836",
@@ -3427,7 +3845,8 @@
     202606
    ],
    "credit": false,
-   "bank": false
+   "bank": false,
+   "lender": false
   }
  ]
 }

@@ -82,6 +82,29 @@ def presence(cache: Path, last_ym: int) -> dict[int, dict[str, set[str]]]:
     return out
 
 
+def individual(cache: Path, evs: list[dict]) -> dict[str, int | None]:
+    """For events the bulk files miss: the first per-institution balancete found in the
+    months before the event (range request of 4 bytes; cached)."""
+    import requests
+    path = cache / "indiv_probe.json"
+    found = json.loads(path.read_text()) if path.exists() else {}
+    for e in evs:
+        if e["cosif"] or e["cnpj8"] in found:
+            continue
+        ym0, hit = int(e["event_date"][:7].replace("-", "")), None
+        for k in dl.INDIVIDUAL_LAGS:
+            ym = dl.ym_add(ym0, -k)
+            r = requests.get(dl.INDIVIDUAL_URL.format(ym=ym, cnpj8=e["cnpj8"]), timeout=60,
+                             headers={**regimes.UA, "Range": "bytes=0-3"})
+            time.sleep(PAUSE_S)
+            if r.status_code in (200, 206):
+                hit = ym
+                break
+        found[e["cnpj8"]] = hit
+    path.write_text(json.dumps(found))
+    return found
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--cache", type=Path, default=Path("/var/tmp/ew397"))
@@ -90,10 +113,12 @@ def main() -> int:
     today = dt.date.today()
     evs = [e for e in dl.events(rows) if e["event_date"] >= SINCE]
     dl.attach_cosif(evs, presence(a.cache, today.year * 100 + today.month))
+    dl.attach_individual(evs, individual(a.cache, evs))
     counts = dl.count(evs)
     eps = {k: dl.episodes([e for e in evs if f(e)]) for k, f in (
         ("bank_file", lambda e: "B" in e["cosif"]),
-        ("credit_institutions", lambda e: e["cosif"] and e["credit"]))}
+        ("credit_institutions", lambda e: e["cosif"] and e["credit"]),
+        ("lenders", lambda e: e["cosif"] and e["lender"]))}
     doc = {"schema": "onca/distress-labels-m0/v1", "issue": 397, "built_on": today.isoformat(),
            "since": SINCE, "go_rule": f">= {dl.GO_MIN} positive institution-events with COSIF history",
            "source": {"register": dl.CLOSED_URL, "active": regimes.ACTIVE_URL,
