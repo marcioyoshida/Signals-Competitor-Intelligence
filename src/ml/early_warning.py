@@ -40,6 +40,9 @@ FEATURES = (
     "npl_eh", "npl_h", "npl_missing",
     "seg_bank", "seg_nonbank", "seg_coop",
 )
+# Served model: no risk-level features (IF.data report 8 ends 2024-12; the 2025 rules replaced it),
+# so every served row would otherwise carry npl_missing = 1, a value training saw only pre-2014.
+SERVING_FEATURES = tuple(f for f in FEATURES if not f.startswith("npl_"))
 LINE = {"assets": "ativo_total", "credit": "credito", "deposits": "depositos", "equity": "patrimonio_liquido"}
 
 
@@ -194,16 +197,18 @@ class Leverage(Basileia):
         return -x["equity_assets"].fillna(self.med).clip(-1, 1).to_numpy()
 
 
-def rolling_origin(df: pd.DataFrame, make, test_years: Iterable[int]) -> pd.DataFrame:
+def rolling_origin(df: pd.DataFrame, make, test_years: Iterable[int],
+                   cols: Iterable[str] = FEATURES) -> pd.DataFrame:
     """Out-of-time predictions: train on base months ≤ Dec T-2, score year T."""
+    cols = list(cols)
     out = []
     for t in test_years:
         tr = df[df["ym"] <= (t - 2) * 100 + 12]
         te = df[(df["ym"] // 100) == t]
         if te.empty or tr["y"].sum() == 0:
             continue
-        m = make().fit(tr[list(FEATURES)], tr["y"].to_numpy())
-        out.append(te[["cnpj8", "ym", "segment", "y", "event_ym"]].assign(score=m.predict(te[list(FEATURES)]), test_year=t))
+        m = make().fit(tr[cols], tr["y"].to_numpy())
+        out.append(te[["cnpj8", "ym", "segment", "y", "event_ym"]].assign(score=m.predict(te[cols]), test_year=t))
     return pd.concat(out, ignore_index=True)
 
 

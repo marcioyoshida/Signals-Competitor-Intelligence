@@ -1,0 +1,168 @@
+{
+ "schema": "onca/early-warning-serving-metrics/v1",
+ "issue": 397,
+ "model_version": "ew-gbm-20261129-8310b929",
+ "built_on": "2026-11-29",
+ "feature_version": "ew-features-v1",
+ "features": [
+  "log_assets",
+  "equity_assets",
+  "credit_assets",
+  "deposits_assets",
+  "cash_assets",
+  "equity_negative",
+  "g4_assets",
+  "g4_credit",
+  "g4_deposits",
+  "g4_equity",
+  "g1_assets",
+  "g1_credit",
+  "g1_deposits",
+  "g1_equity",
+  "basileia",
+  "basileia_below_min",
+  "basileia_missing",
+  "basileia_from_conglomerate",
+  "seg_bank",
+  "seg_nonbank",
+  "seg_coop"
+ ],
+ "training_rows": 102006,
+ "training_positive_rows": 141,
+ "test_years": [
+  2014,
+  2025
+ ],
+ "gate": {
+  "pr_auc_lift_min": 3.0,
+  "recall_top5_min": 0.5
+ },
+ "checks": {
+  "pr_auc_lift": true,
+  "recall_top5_events": true,
+  "beats_basileia_pr_auc_2016on": true
+ },
+ "gate_pass": true,
+ "parity_max_abs_diff": 8.326672684688674e-16,
+ "calibration_points": 34,
+ "calibrated_top_bin": {
+  "n": 468,
+  "mean_score": 0.051282,
+  "observed_rate": 0.051282,
+  "positives": 24
+ },
+ "models": {
+  "hist_gbm_serving": {
+   "rows": 72343,
+   "positive_rows": 75,
+   "events": 23,
+   "base_rate": 0.001037,
+   "pr_auc": 0.0577,
+   "pr_auc_lift": 55.63,
+   "recall_top5_rows": 0.7467,
+   "recall_top5_events": 0.913,
+   "ci95": {
+    "pr_auc": [
+     0.019,
+     0.1765
+    ],
+    "pr_auc_lift": [
+     18.4562,
+     165.4128
+    ],
+    "recall_top5_rows": [
+     0.6,
+     0.88
+    ],
+    "recall_top5_events": [
+     0.7826,
+     1.0
+    ]
+   },
+   "test_2016_2025": {
+    "rows": 58883,
+    "positive_rows": 66,
+    "events": 20,
+    "base_rate": 0.001121,
+    "pr_auc": 0.116,
+    "pr_auc_lift": 103.47,
+    "recall_top5_rows": 0.7727,
+    "recall_top5_events": 0.9,
+    "ci95": {
+     "pr_auc": [
+      0.0264,
+      0.2737
+     ],
+     "pr_auc_lift": [
+      23.5297,
+      247.9114
+     ],
+     "recall_top5_rows": [
+      0.6212,
+      0.9091
+     ],
+     "recall_top5_events": [
+      0.75,
+      1.0
+     ]
+    }
+   }
+  },
+  "baseline_basileia": {
+   "rows": 72343,
+   "positive_rows": 75,
+   "events": 23,
+   "base_rate": 0.001037,
+   "pr_auc": 0.0105,
+   "pr_auc_lift": 10.11,
+   "recall_top5_rows": 0.6133,
+   "recall_top5_events": 0.913,
+   "ci95": {
+    "pr_auc": [
+     0.0049,
+     0.0245
+    ],
+    "pr_auc_lift": [
+     4.8566,
+     23.0611
+    ],
+    "recall_top5_rows": [
+     0.5135,
+     0.7105
+    ],
+    "recall_top5_events": [
+     0.7826,
+     1.0
+    ]
+   },
+   "test_2016_2025": {
+    "rows": 58883,
+    "positive_rows": 66,
+    "events": 20,
+    "base_rate": 0.001121,
+    "pr_auc": 0.0189,
+    "pr_auc_lift": 16.85,
+    "recall_top5_rows": 0.6515,
+    "recall_top5_events": 0.95,
+    "ci95": {
+     "pr_auc": [
+      0.0109,
+      0.0364
+     ],
+     "pr_auc_lift": [
+      10.2323,
+      31.2824
+     ],
+     "recall_top5_rows": [
+      0.5522,
+      0.7463
+     ],
+     "recall_top5_events": [
+      0.85,
+      1.0
+     ]
+    }
+   }
+  }
+ }
+}

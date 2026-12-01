@@ -40,6 +40,10 @@
         "amazon.nova-lite-v1:0": "arn:aws:bedrock:us-east-1:668449743071:application-inference-profile/id71iwyvauq9"
       }
     },
+    "early_warning": {
+      "digests_bucket": "onca-digests-668449743071",
+      "alerts_topic_arn": "arn:aws:sns:us-east-1:668449743071:OncaPrototypeStack-OncaAlertsTopicBA1A44C7-8rpLPBhiJSfZ"
+    },
     "onboard": {
       "tenant_config_table": "OncaPrototypeStack-OncaTenantConfigCADB28F8-IM6BJDHGUAPH",
       "federated_map_table": "OncaPrototypeStack-OncaFederatedTenantMapTableDD7187F6-14H066V17QZ1M",

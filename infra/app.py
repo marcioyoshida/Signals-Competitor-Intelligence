@@ -4549,6 +4549,17 @@ if _board_names:
                    **_board_names)
 else:
     print(f"WARNING: no '{BOARD_CONTEXT_KEY}' cdk context; OncaBoardStack is not synthesized")
+# #397 M3 — monthly lender early-warning scoring, its own stack; the digests bucket and the
+# alerts topic come in by NAME from the "early_warning" cdk.json context.
+from early_warning_stack import CONTEXT_KEY as EW_CONTEXT_KEY  # noqa: E402
+from early_warning_stack import OncaEarlyWarningStack, early_warning_names  # noqa: E402
+
+_ew_names = early_warning_names(app.node.try_get_context(EW_CONTEXT_KEY))
+if _ew_names:
+    OncaEarlyWarningStack(app, "OncaEarlyWarningStack", runtime=LAMBDA_RUNTIME, asset=LAMBDA_ASSET,
+                          **_ew_names)
+else:
+    print(f"WARNING: no '{EW_CONTEXT_KEY}' cdk context; OncaEarlyWarningStack is not synthesized")
 # App-wide identification + Cost Explorer allocation tag across every resource in both
 # stacks (the standalone "tr:project-name" tag OncaPrototypeStack used to carry alongside
 # this one was retired 2026-09-14 — every fork now rolls up under this single "project" key).
