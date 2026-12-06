@@ -67,6 +67,20 @@ def test_exchange_refuses_a_foreign_redirect_uri(monkeypatch):
     assert resp["statusCode"] == 400
 
 
+def test_a_refused_exchange_logs_only_cognitos_error_code(monkeypatch, capsys):
+    ev = _ev("/api/session/exchange", {"code": "SECRETCODE", "code_verifier": "v",
+                                       "redirect_uri": "https://onssa.org/exec"})
+    monkeypatch.setattr(sa, "_token_post", lambda d: _R(400, {"error": "invalid_grant",
+                                                              "error_description": "echo SECRETCODE"}))
+    assert sa.lambda_handler(ev, None)["statusCode"] == 401
+    out = capsys.readouterr().out
+    assert "HTTP 400 invalid_grant" in out and "SECRETCODE" not in out
+    monkeypatch.setattr(sa, "_token_post", lambda d: _R(400, {"error": "SECRETCODE"}))
+    sa.lambda_handler(ev, None)
+    out = capsys.readouterr().out
+    assert "HTTP 400 other" in out and "SECRETCODE" not in out    # unknown codes are not echoed
+
+
 def test_exchange_accepts_exactly_the_store_app_redirect(monkeypatch):
     # ADR 029 (#254): the app's system-browser sign-in comes back on onca://auth; nothing else on
     # that scheme (or any other custom scheme) is an allowed redirect.

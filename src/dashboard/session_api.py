@@ -157,6 +157,19 @@ def _token_post(data: dict[str, str]) -> requests.Response:
                          headers={"content-type": "application/x-www-form-urlencoded"}, timeout=TOKEN_TIMEOUT)
 
 
+_OAUTH_ERRORS = frozenset({"invalid_request", "invalid_client", "invalid_grant", "unauthorized_client",
+                           "unsupported_grant_type", "invalid_scope"})
+
+
+def _oauth_error(r: requests.Response) -> str:
+    """The RFC 6749 error code of a refused token call, if it is one of the standard ones."""
+    try:
+        e = str((r.json() or {}).get("error") or "")
+    except Exception:
+        return "unparsed"
+    return e if e in _OAUTH_ERRORS else "other"
+
+
 def _ok_redirect(uri: str) -> bool:
     if uri == APP_REDIRECT:
         return True
@@ -183,6 +196,9 @@ def exchange(body: dict[str, Any]) -> dict[str, Any]:
     r = _token_post({"grant_type": "authorization_code", "client_id": os.environ["ONCA_COGNITO_CLIENT_ID"],
                      "code": code, "code_verifier": verifier, "redirect_uri": redirect})
     if r.status_code != 200:
+        # Log Cognito's OAuth error code only (invalid_grant, invalid_client, ...): never the
+        # body, which can echo request values. 2026-12-03: a refused Google sign-in left no trace.
+        print(f"session_api: code exchange refused: HTTP {r.status_code} {_oauth_error(r)}")
         return _resp(401, {"error": "code exchange refused"})
     j = r.json()
     if not j.get("id_token") or not j.get("refresh_token"):
