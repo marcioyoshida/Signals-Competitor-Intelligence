@@ -60,6 +60,13 @@ BEDROCK_MODEL_IDS = ("amazon.nova-micro-v1:0", "amazon.nova-lite-v1:0", EMBEDDIN
 VECTOR_DIMENSION = 1024
 
 
+def _lambda_integ(id_: str, handler: lambda_.IFunction, **kw) -> apigwv2_int.HttpLambdaIntegration:
+    """An HTTP API Lambda integration with ONE invoke permission per function (ADR 030 stack
+    split). CDK's default adds a permission per route; 45 routes on 14 functions cost 31 of the
+    stack's 500 resources. The source ARN stays this account's HTTP API, any stage and route."""
+    return apigwv2_int.HttpLambdaIntegration(id_, handler, scope_permission_to_route=False, **kw)
+
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 LAMBDA_ASSET = REPO_ROOT / "build" / "lambda"
 
@@ -2668,10 +2675,10 @@ class OncaPrototypeStack(Stack):
         auth_api.add_routes(
             path="/api/ask",
             methods=[apigwv2.HttpMethod.POST],
-            integration=apigwv2_int.HttpLambdaIntegration("AskInteg", agent_fn),
+            integration=_lambda_integ("AskInteg", agent_fn),
             authorizer=jwt_authorizer,
         )
-        _gaps_integ = apigwv2_int.HttpLambdaIntegration("GapsInteg", gaps_fn)
+        _gaps_integ = _lambda_integ("GapsInteg", gaps_fn)
         auth_api.add_routes(
             path="/api/gaps",
             methods=[apigwv2.HttpMethod.GET],
@@ -2689,7 +2696,7 @@ class OncaPrototypeStack(Stack):
         auth_api.add_routes(
             path="/api/feed",
             methods=[apigwv2.HttpMethod.GET],
-            integration=apigwv2_int.HttpLambdaIntegration("FeedInteg", feed_api_fn),
+            integration=_lambda_integ("FeedInteg", feed_api_fn),
             authorizer=jwt_authorizer,
         )
         # #161: the officer suite's writes + quotes for a Cognito-signed-in caller (the phone /
@@ -2699,13 +2706,13 @@ class OncaPrototypeStack(Stack):
         auth_api.add_routes(
             path="/api/me/act",
             methods=[apigwv2.HttpMethod.POST],
-            integration=apigwv2_int.HttpLambdaIntegration("MeActInteg", act_fn),
+            integration=_lambda_integ("MeActInteg", act_fn),
             authorizer=jwt_authorizer,
         )
         auth_api.add_routes(
             path="/api/me/quotes",
             methods=[apigwv2.HttpMethod.GET],
-            integration=apigwv2_int.HttpLambdaIntegration("MeQuotesInteg", quotes_fn),
+            integration=_lambda_integ("MeQuotesInteg", quotes_fn),
             authorizer=jwt_authorizer,
         )
         # #164: session broker — code exchange + refresh via an httpOnly cookie, logout revokes.
@@ -2737,7 +2744,7 @@ class OncaPrototypeStack(Stack):
             self.node.try_get_context("app_min_versions") or {}, sort_keys=True))
         user_pool.grant(session_fn, "cognito-idp:AdminInitiateAuth",
                         "cognito-idp:AdminRespondToAuthChallenge")
-        _session_integ = apigwv2_int.HttpLambdaIntegration("SessionInteg", session_fn)
+        _session_integ = _lambda_integ("SessionInteg", session_fn)
         for _spath in ("/api/session/exchange", "/api/session/refresh", "/api/session/logout",
                        "/api/session/password", "/api/session/new-password",
                        "/api/session/forgot", "/api/session/reset",
@@ -2790,7 +2797,7 @@ class OncaPrototypeStack(Stack):
             tenant_config_table.grant_read_data(_fn)   # subscriber scope = /api/feed's scope
             _fn.add_to_role_policy(iam.PolicyStatement(actions=["ssm:GetParameter"], resources=[_vapid_arn]))
         site_bucket.grant_read(push_notifier_fn)
-        _push_integ = apigwv2_int.HttpLambdaIntegration("PushInteg", push_api_fn)
+        _push_integ = _lambda_integ("PushInteg", push_api_fn)
         auth_api.add_routes(path="/api/me/push", methods=[apigwv2.HttpMethod.GET],
                             integration=_push_integ, authorizer=jwt_authorizer)
         for _ppath in ("/api/me/push/subscribe", "/api/me/push/unsubscribe"):
@@ -2861,7 +2868,7 @@ class OncaPrototypeStack(Stack):
             actions=["ssm:GetParameter"],   # SecureString, aws/ssm key: the key, the signing secret, the URL
             resources=[f"arn:aws:ssm:{self.region}:{self.account}:parameter/onca/ibis/*"],
         ))
-        _ibis_integ = apigwv2_int.HttpLambdaIntegration("IbisInteg", ibis_fn)
+        _ibis_integ = _lambda_integ("IbisInteg", ibis_fn)
         # The receiver has no JWT: Ibis signs each delivery (HMAC over the raw body) and the
         # handler verifies it before parsing. /api/hooks/* is its own CloudFront behavior.
         auth_api.add_routes(path="/api/hooks/ibis", methods=[apigwv2.HttpMethod.POST],
@@ -2966,11 +2973,11 @@ class OncaPrototypeStack(Stack):
         # #316: Play App Signing + upload key fingerprints for /.well-known/assetlinks.json (empty = 404)
         oauth_fn.add_environment("ONCA_ANDROID_CERT_SHA256",
                                  ",".join(self.node.try_get_context("android_cert_sha256") or []))
-        _oauth_integ = apigwv2_int.HttpLambdaIntegration("OAuthInteg", oauth_fn)
+        _oauth_integ = _lambda_integ("OAuthInteg", oauth_fn)
         for _opath in ("/oauth/{proxy+}", "/.well-known/{proxy+}"):
             auth_api.add_routes(path=_opath, methods=[apigwv2.HttpMethod.GET, apigwv2.HttpMethod.POST],
                                 integration=_oauth_integ)
-        _mcp_integ = apigwv2_int.HttpLambdaIntegration("McpInteg", mcp_fn)
+        _mcp_integ = _lambda_integ("McpInteg", mcp_fn)
         for _mpath in ("/mcp", "/mcp/ops", "/a2a"):
             auth_api.add_routes(path=_mpath, methods=[apigwv2.HttpMethod.GET, apigwv2.HttpMethod.POST],
                                 integration=_mcp_integ)
@@ -3010,7 +3017,7 @@ class OncaPrototypeStack(Stack):
             auth_api.add_routes(
                 path="/api/register",
                 methods=[apigwv2.HttpMethod.POST],
-                integration=apigwv2_int.HttpLambdaIntegration(
+                integration=_lambda_integ(
                     "SelfRegisterInteg", self_register_fn),
                 authorizer=jwt_authorizer,
             )
@@ -3171,7 +3178,7 @@ class OncaPrototypeStack(Stack):
         # shared basic-auth to a verified JWT (2026-09-11). The authorizer only proves
         # WHO is calling; registry_api.py separately requires an ELEVATED claim, so an
         # ordinary tenant token authenticates but does not authorize.
-        _registry_integ = apigwv2_int.HttpLambdaIntegration("RegistryInteg", registry_fn)
+        _registry_integ = _lambda_integ("RegistryInteg", registry_fn)
         for _rpath in ("/api/registry", "/api/registry/{proxy+}"):
             auth_api.add_routes(
                 path=_rpath,
@@ -3186,11 +3193,11 @@ class OncaPrototypeStack(Stack):
         auth_api.add_routes(
             path="/api/v1/agent/ask",
             methods=[apigwv2.HttpMethod.POST],
-            integration=apigwv2_int.HttpLambdaIntegration("AgentApiInteg", agent_api_fn),
+            integration=_lambda_integ("AgentApiInteg", agent_api_fn),
         )
         # /api/keys[/revoke] — tenant self-service key management, JWT-gated same as
         # /api/ask (registry_api's elevated-operator check does NOT apply here).
-        _keys_integ = apigwv2_int.HttpLambdaIntegration("ApiKeysInteg", api_keys_admin_fn)
+        _keys_integ = _lambda_integ("ApiKeysInteg", api_keys_admin_fn)
         auth_api.add_routes(
             path="/api/keys",
             methods=[apigwv2.HttpMethod.GET, apigwv2.HttpMethod.POST],
