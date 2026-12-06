@@ -2631,7 +2631,8 @@ class OncaPrototypeStack(Stack):
                 # Add a client tenant here only with the owner's per-tenant go.
                 "ONCA_DIGESTS_BUCKET": digests_bucket.bucket_name,
                 "ONCA_EARLY_WARNING_LIVE": "true",
-                "ONCA_EARLY_WARNING_TENANTS": "qa-internal-admin",
+                # operator = the owner's own login (owner, 2026-12-06)
+                "ONCA_EARLY_WARNING_TENANTS": "qa-internal-admin,operator",
             },
         )
         # #397 M4: the one scores object, read-only (written by OncaEarlyWarningStack)

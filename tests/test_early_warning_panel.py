@@ -157,6 +157,34 @@ def test_api_attaches_only_for_the_allowlisted_tenant(monkeypatch):
     assert _ew(dark) is None
 
 
+def _call_group(monkeypatch, tenant_claim, env):
+    """A Cognito-group user: no tenant row, modules from industry groups (the owner's `operator`)."""
+    import boto3
+
+    import src.dashboard.tenant_config as tc
+    monkeypatch.setattr(tc, "get_tenant_config", lambda t: None)
+    for k in ("ONCA_EARLY_WARNING_LIVE", "ONCA_EARLY_WARNING_TENANTS"):
+        monkeypatch.delenv(k, raising=False)
+    for k, v in {"ONCA_SITE_BUCKET": "site", "ONCA_DIGESTS_BUCKET": "digests", **env}.items():
+        monkeypatch.setenv(k, v)
+    s3 = _S3({"entity_attrs": _scoped()["entity_attrs"], "groups": {}}, _doc())
+    monkeypatch.setattr(boto3, "client", lambda name: s3)
+    claims = {"sub": "u", "cognito:groups": "banking"}
+    if tenant_claim:
+        claims["custom:tenant"] = tenant_claim
+    r = feed_api.lambda_handler({"requestContext": {"authorizer": {"jwt": {"claims": claims}}}}, None)
+    assert r["statusCode"] == 200, r
+    return json.loads(r["body"])
+
+
+def test_a_group_user_qualifies_only_through_an_allowlisted_tenant_claim(monkeypatch):
+    env = {**LIVE, "ONCA_EARLY_WARNING_TENANTS": "qa-internal-admin,operator"}
+    assert _ew(_call_group(monkeypatch, "operator", env))
+    assert _ew(_call_group(monkeypatch, None, env)) is None            # plain industry-group user
+    assert _ew(_call_group(monkeypatch, "someone-else", env)) is None  # claim not allowlisted
+    assert _ew(_call_group(monkeypatch, "operator", {})) is None       # kill switch off
+
+
 def test_api_etag_changes_with_the_scores_and_missing_scores_do_not_break_the_feed(monkeypatch):
     r1, _ = _call(monkeypatch, "qa-internal-admin", "sovereign", LIVE)
     r2, _ = _call(monkeypatch, "qa-internal-admin", "sovereign", {})

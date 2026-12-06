@@ -1,7 +1,8 @@
 # #397 M4: the early-warning band on the Risk board (2026-12-03)
 
 **Owner sign-off:** "M4", 2026-12-03, after M3 ([`2026-11-29-early-warning-m3.md`](2026-11-29-early-warning-m3.md)).
-The first tenant is the internal `qa-internal-admin`. **Each client tenant needs the owner's own go.**
+The first tenants are the internal `qa-internal-admin` and the owner's own `operator` login (added
+2026-12-06). **Each client tenant needs the owner's own go.**
 
 ## Where it shows
 
@@ -23,7 +24,8 @@ one authenticated tenant's **already-scoped** feed, and only when all of these h
 
 1. `ONCA_EARLY_WARNING_LIVE` is on (the kill switch on the `OncaFeedApi` Lambda);
 2. the tenant id is in `ONCA_EARLY_WARNING_TENANTS` (the allowlist in `infra/app.py`);
-3. the tier is not `entry`, and the user is not a group-only user without a tenant row;
+3. the tier is not `entry`. A Cognito-group user without a tenant row qualifies only when its
+   own tenant claim is on the allowlist: since 2026-12-06 that is the owner's `operator` login;
 4. a scored institution is inside the tenant's scope.
 
 The ETag includes the scores object, so a new base month is never hidden behind a 304. If the

@@ -131,7 +131,11 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         # #397 M4: the early-warning panel is attached HERE, per allowlisted tenant, and never
         # enters the shared feed.json (which public and operator copies are derived from).
         from src.dashboard import early_warning_panel as ewp
-        ew_bucket = os.environ.get("ONCA_DIGESTS_BUCKET") if ewp.enabled_for(tenant_id, tier) else None
+        # A Cognito-group user (no tenant row) qualifies only through its own tenant CLAIM being on
+        # the explicit allowlist (the owner's `operator` login, 2026-12-06).
+        ew_on = ewp.enabled_for(tenant_id, tier) or (
+            tier == "group" and ewp.enabled_for(identity.tenant, "group-claim"))
+        ew_bucket = os.environ.get("ONCA_DIGESTS_BUCKET") if ew_on else None
         ew_tag = ""
         if ew_bucket:
             try:
