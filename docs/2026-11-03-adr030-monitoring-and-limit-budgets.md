@@ -151,8 +151,7 @@ since #109 was dropped without a trace. `alertEmail` sat unused in `cdk.json`.
 
 ## Not built yet (candidates, by value)
 
-- **Stack split.** Onça is about 23 resources from CloudFormation's hard limit. The next large
-  feature needs a nested or sibling stack first. The canary's stack check is the warning.
+- **Stack split: steps 1–2 done 2026-12-06** (485 → 425 of 500; see "Stack split" below).
 - **Browser-side errors** (JavaScript exceptions, failed fetches in `/exec`): CloudWatch RUM or
   a tiny `/api/client-error` beacon. This is the only layer that sees what a user sees, so it
   would have caught the feed outage within minutes.
@@ -162,3 +161,25 @@ since #109 was dropped without a trace. `alertEmail` sat unused in `cdk.json`.
   masks dead feeds" trap).
 - **Bedrock throttling** on Ask (`InvocationThrottles`) and DynamoDB throttles: rare on
   on-demand, cheap to add to the user-API group once it has room.
+
+## Stack split (2026-12-06)
+
+OncaPrototypeStack had reached 485 of CloudFormation's 500 resources, and the canary's stack check
+was failing. Two steps, each deployed and checked on its own:
+
+1. **One HTTP API invoke permission per function** (485 → 454). CDK's `HttpLambdaIntegration`
+   adds a Lambda permission per route: 45 routes on 14 functions. `_lambda_integ` in
+   `infra/app.py` sets `scope_permission_to_route=False`, so each function gets one permission,
+   still scoped to the OncaAuthApi id (any stage and route).
+2. **`OncaFinancialsStack`** (454 → 425; `infra/financials_stack.py`). This moves the monthly financials
+   pipeline (`onca-financials`: soundness → FinBERT tone, balancete, CVM statements, issuer KPIs)
+   and the CPO radar (`onca-cpo-radar`) out of the main stack, with their schedules and the failure alarm
+   (now `Onca-FinancialsFailures`). They share nothing with the main stack except S3 and the
+   registry table, which they get by name from the `financials` context in `cdk.json`, like
+   the Board and EarlyWarning stacks. No exports. Deploy it with `--exclusively` after staging
+   `build/lambda`. CI deploys only the main stack.
+
+Still available if room runs short again:
+- **Remove the old Cognito pool**, migration phase P5 (about −32). It waits on the owner's
+  sign-in check of the new pool.
+- **One shared role for the 26 detector and framework Lambdas** (about −50). This is an in-place role swap.

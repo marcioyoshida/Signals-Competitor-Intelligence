@@ -4036,304 +4036,11 @@ class OncaPrototypeStack(Stack):
             treat_missing_data=cloudwatch.TreatMissingData.BREACHING,
         ).add_alarm_action(cw_actions.SnsAction(alerts_topic))
 
-        # --- ADR 022 Phase 3: OncaFinancialsPipeline (monthly, decoupled) --------------------
-        # Financial-soundness data (Basileia et al.; later the monthly balancete trajectory + the
-        # FinBERT tone Batch Transform) refreshes ~monthly, not 3×/day. It gets its OWN state
-        # machine on a monthly cron so the slow/heavy financial work lives OUTSIDE the daily
-        # latency budget and a financial-run failure never touches the 3×/day cycle. The two
-        # pipelines are decoupled purely through S3: this one WRITES soundness/index.json, the
-        # daily feed_builder READS it. A base-month no-op guard makes re-runs almost free.
-        financials_fn = lambda_.Function(
-            self,
-            "OncaFinancials",
-            runtime=LAMBDA_RUNTIME,
-            handler="src.ingest.bcb_soundness.lambda_handler",
-            code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
-            # #150 — this handler runs FIVE ingests (solvency, fundamentals, inadimplência,
-            # resultados, KM1) and was timing out at 5 min with no output. The regex fix in
-            # `entities._word_re` cut the dominant cost ~7x, but 5 min was never a sane
-            # ceiling for five sequential network ingests. 1769MB is the full-vCPU tier —
-            # the work is CPU-bound in the resolver, so this is cheaper per run, not dearer.
-            timeout=Duration.minutes(12),
-            memory_size=1769,
-            environment={
-                "PYTHONPATH": "/var/task",
-                "ONCA_DIGESTS_BUCKET": digests_bucket.bucket_name,
-                "ONCA_ENTITIES_TABLE": entities_table.table_name,
-                # #299 (ADR 022 Phase 6): Pilar 3 risk-report prose -> the KB data source.
-                "ONCA_PILAR3_KB": "true",
-                "ONCA_RAW_BUCKET": raw_bucket.bucket_name,
-                "ONCA_KB_ID": knowledge_base.attr_knowledge_base_id,
-                "ONCA_KB_DATA_SOURCE_ID": data_source.attr_data_source_id,
-            },
-        )
-        digests_bucket.grant_read_write(financials_fn)   # read prior index + write soundness/
-        entities_table.grant_read_data(financials_fn)    # resolve_entities reads the registry
-        # #299: write pilar3/<entity>/<date>.txt to the KB bucket; read = the seen-set check
-        # (HEAD on an existing filing), then one ingestion job when something new was written.
-        raw_bucket.grant_read(financials_fn, "pilar3/*")
-        raw_bucket.grant_put(financials_fn, "pilar3/*")
-        financials_fn.add_to_role_policy(
-            iam.PolicyStatement(
-                actions=["bedrock:StartIngestionJob"],
-                resources=[knowledge_base.attr_knowledge_base_arn],
-            )
-        )
-
-        # ADR 022 Tier B — monthly COSIF balancete trajectory (a 2nd task on the same monthly SM).
-        balancete_fn = lambda_.Function(
-            self,
-            "OncaBalancete",
-            runtime=LAMBDA_RUNTIME,
-            handler="src.ingest.bcb_balancete.lambda_handler",
-            code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
-            timeout=Duration.minutes(10),   # downloads + parses a ~10MB monthly CSV
-            memory_size=1024,
-            environment={
-                "PYTHONPATH": "/var/task",
-                "ONCA_DIGESTS_BUCKET": digests_bucket.bucket_name,
-                "ONCA_ENTITIES_TABLE": entities_table.table_name,
-            },
-        )
-        digests_bucket.grant_read_write(balancete_fn)
-        entities_table.grant_read_data(balancete_fn)
-
-        # #145 / ADR 028 — CVM DFP + ITR statements. Moved here off the 3x/day ingest
-        # handler, where it was gated behind an env var that was never set in CDK, so it
-        # had never run in the deployed stack. CVM publishes quarterly; monthly is already
-        # more often than the data changes.
-        cvm_statements_fn = lambda_.Function(
-            self,
-            "OncaCvmStatements",
-            runtime=LAMBDA_RUNTIME,
-            handler="src.ingest.cvm_financials.lambda_handler",
-            code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
-            # Downloads + parses BOTH packages (~13MB DFP + ~20MB ITR). Measured locally
-            # 2026-09-19: 2.5s/272MB for DFP, 5.9s/520MB for ITR, so the ceiling here is
-            # the ITR DRE member held as dicts, not the wall clock.
-            timeout=Duration.minutes(10),
-            memory_size=2048,
-            environment={
-                "PYTHONPATH": "/var/task",
-                "ONCA_DIGESTS_BUCKET": digests_bucket.bucket_name,
-                "ONCA_ENTITIES_TABLE": entities_table.table_name,
-            },
-        )
-        digests_bucket.grant_read_write(cvm_statements_fn)
-        entities_table.grant_read_data(cvm_statements_fn)
-
-        # #152 — issuer IR workbooks (MZiQ "Séries Históricas") for the ratios neither COSIF
-        # nor CVM carries: NIM, the issuer's own efficiency, ROE/ROA, Basileia, IFRS-9 stages.
-        # Five curated issuers, ~2 catalog calls + one ≤1.3MB workbook each; the timeout is
-        # headroom for the MZiQ API, not the parse. Writes financials/issuer_kpis.json only.
-        issuer_kpis_fn = lambda_.Function(
-            self,
-            "OncaIssuerKpis",
-            runtime=LAMBDA_RUNTIME,
-            handler="src.ingest.mziq_workbooks.lambda_handler",
-            code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
-            timeout=Duration.minutes(5),
-            memory_size=512,
-            environment={
-                "PYTHONPATH": "/var/task",
-                "ONCA_DIGESTS_BUCKET": digests_bucket.bucket_name,
-                "ONCA_ENTITIES_TABLE": entities_table.table_name,
-            },
-        )
-        digests_bucket.grant_read_write(issuer_kpis_fn)
-        entities_table.grant_read_data(issuer_kpis_fn)    # resolve_by_cnpj reads the registry
-
-        # #159 — CPO Product Radar: Apple reviews RSS (daily, beats the 500-review cap) + optional
-        # YouTube (≤1,000 units/day; YOUTUBE_API_KEY in the api-key secret, leg disabled without
-        # it) + Nova Lite classification. Writes product_radar/{latest,state,YYYY-MM-DD}.json and
-        # prunes dated snapshots >30 d. Cold run (empty state) ≈51 s per product; warm daily <1 min.
-        cpo_radar_fn = lambda_.Function(
-            self,
-            "OncaCpoRadar",
-            runtime=LAMBDA_RUNTIME,
-            handler="src.ingest.cpo_radar.lambda_handler",
-            code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
-            # 10 subjects since 2026-09-26: a cold backfill of the high-volume apps (Itaú,
-            # Bradesco: 3M+ ratings) runs several minutes; a warm daily run stays short.
-            timeout=Duration.minutes(15),
-            memory_size=512,
-            environment={
-                "PYTHONPATH": "/var/task",
-                "ONCA_DIGESTS_BUCKET": digests_bucket.bucket_name,
-                # ~100 units of creator search per subject + a few for uploads/videos: 10
-                # subjects need ~1,020/day. 2,000 = 20% of the key's 10k daily quota.
-                "ONCA_CPO_YT_QUOTA": "2000",
-                "ONCA_CPO_YT_SEARCH_PAGES": "1",
-                "ONCA_CPO_YT_LOOKBACK_DAYS": "2",
-                # subjects come from the registry (entity.product_radar); the checked-in
-                # cpo_radar_subjects.json is seed-only and a loud fallback.
-                "ONCA_ENTITIES_TABLE": entities_table.table_name,
-            },
-        )
-        digests_bucket.grant_read_write(cpo_radar_fn)
-        entities_table.grant_read_data(cpo_radar_fn)   # includes DeleteObject for the 30-d prune
-        cpo_radar_fn.add_to_role_policy(iam.PolicyStatement(
-            actions=["bedrock:InvokeModel"],             # Converse is authorized by InvokeModel
-            resources=[
-                "arn:aws:bedrock:*::foundation-model/amazon.nova-lite-v1:0",
-                f"arn:aws:bedrock:{self.region}:{self.account}:inference-profile/us.amazon.nova-lite-v1:0",
-            ],
-        ))
-        cpo_radar_fn.add_to_role_policy(iam.PolicyStatement(
-            actions=["ssm:GetParameter"],   # SecureString, aws/ssm key (#292)
-            resources=[ONCA_API_KEY_PARAM_ARN.format(region=self.region, account=self.account)],
-        ))
-        # Own daily schedule, NOT the pipeline: OncaPipeline runs 3×/day, which would triple the
-        # YouTube quota and Nova spend for no new data. 06:15 UTC = 03:15 BRT, so the 09:45
-        # pipeline run's feed_builder picks up the fresh latest.json; a failure just leaves the
-        # previous latest.json in place. NOT 08:30 (#159): that is 01:30 Pacific, when Apple's
-        # review RSS hands out empty pages (5-10 of 10 apps empty every day, 09-28..10-01, even
-        # after the deferred retry); the same Lambda fetched them all at 22:45 UTC.
-        events.Rule(
-            self,
-            "OncaCpoRadarDaily",
-            schedule=events.Schedule.cron(minute="15", hour="6"),
-        ).add_target(targets.LambdaFunction(cpo_radar_fn, retry_attempts=1))
-        # 2026-10-03: the "01:30 Pacific window" was wrong: Apple's legacy RSS is intermittent at
-        # every hour, from AWS and from a workstation alike. Later same-day passes re-ask ONLY the
-        # apps today's run left empty (App Store only, no YouTube units) and merge into today's
-        # latest.json. 08:15 lands before the 09:45 pipeline; the rest feed the next pipeline runs
-        # and tomorrow's baseline. All four stay on the same BRT day as the 06:15 run.
-        events.Rule(
-            self,
-            "OncaCpoRadarAppstoreRefill",
-            schedule=events.Schedule.cron(minute="15", hour="8,12,16,20"),
-        ).add_target(targets.LambdaFunction(
-            cpo_radar_fn, retry_attempts=0,
-            event=events.RuleTargetInput.from_object({"appstore_refill": True})))
-
-        soundness_task = sfn_tasks.LambdaInvoke(
-            self,
-            "SoundnessTask",
-            lambda_function=financials_fn,
-            payload=sfn.TaskInput.from_object({}),
-            result_path="$.soundness",
-        )
-        soundness_task.add_retry(
-            errors=["States.ALL"],
-            max_attempts=2,
-            interval=Duration.seconds(30),
-            backoff_rate=2.0,
-        )
-        balancete_task = sfn_tasks.LambdaInvoke(
-            self,
-            "BalanceteTask",
-            lambda_function=balancete_fn,
-            payload=sfn.TaskInput.from_object({}),
-            result_path="$.balancete",
-        )
-        balancete_task.add_retry(
-            errors=["States.ALL"],
-            max_attempts=2,
-            interval=Duration.seconds(30),
-            backoff_rate=2.0,
-        )
-        cvm_statements_task = sfn_tasks.LambdaInvoke(
-            self,
-            "CvmStatementsTask",
-            lambda_function=cvm_statements_fn,
-            payload=sfn.TaskInput.from_object({}),
-            result_path="$.cvm_statements",
-        )
-        cvm_statements_task.add_retry(
-            errors=["States.ALL"],
-            max_attempts=2,
-            interval=Duration.seconds(30),
-            backoff_rate=2.0,
-        )
-        issuer_kpis_task = sfn_tasks.LambdaInvoke(
-            self,
-            "IssuerKpisTask",
-            lambda_function=issuer_kpis_fn,
-            payload=sfn.TaskInput.from_object({}),
-            result_path="$.issuer_kpis",
-        )
-        issuer_kpis_task.add_retry(
-            errors=["States.ALL"],
-            max_attempts=2,
-            interval=Duration.seconds(30),
-            backoff_rate=2.0,
-        )
-
-        # ADR 022 Phase 5 — FinBERT-PT-BR financial-tone (SHADOW), scale-to-zero via a SageMaker
-        # HuggingFace-DLC endpoint. The Lambda invokes the endpoint (env ONCA_FINBERT_ENDPOINT); with
-        # no endpoint set it no-ops (the last shadow store stands — never fabricates tone). Kept a
-        # SHADOW task: it writes financial_tone/index.json but nothing surfaces it yet.
-        tone_fn = lambda_.Function(
-            self,
-            "OncaFinancialTone",
-            runtime=LAMBDA_RUNTIME,
-            handler="src.synth.financial_tone.lambda_handler",
-            code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
-            timeout=Duration.minutes(10),
-            memory_size=512,
-            environment={
-                "PYTHONPATH": "/var/task",
-                "ONCA_DIGESTS_BUCKET": digests_bucket.bucket_name,
-                # Scale-to-zero SageMaker HuggingFace-DLC serverless endpoint (FinBERT-PT-BR),
-                # provisioned out-of-band (scripts/deploy_finbert_endpoint.py). Override via env.
-                "ONCA_FINBERT_ENDPOINT": os.environ.get("ONCA_FINBERT_ENDPOINT", "onca-finbert-ptbr"),
-            },
-        )
-        digests_bucket.grant_read_write(tone_fn)   # read soundness/ + write financial_tone/
-        tone_fn.add_to_role_policy(iam.PolicyStatement(
-            actions=["sagemaker:InvokeEndpoint"], resources=["*"]))
-
-        tone_task = sfn_tasks.LambdaInvoke(
-            self,
-            "ToneTask",
-            lambda_function=tone_fn,
-            payload=sfn.TaskInput.from_object({}),
-            result_path="$.tone",
-        )
-        tone_task.add_retry(
-            errors=["States.ALL"], max_attempts=2, interval=Duration.seconds(20), backoff_rate=2.0,
-        )
-        # #150 — the four tasks used to run as one linear chain, so when SoundnessTask timed
-        # out it took balancete, the CVM statements (#145) and tone down with it and every
-        # financial store went stale together. That coupling was incidental: the tasks share
-        # no data except tone, which reads what soundness writes. Only that edge is real.
-        #
-        # Each branch also catches its own failure into a Pass, so a branch that dies leaves
-        # the others' results intact instead of failing the whole Parallel.
-        def _resilient(task: sfn.IChainable, name: str) -> sfn.IChainable:
-            task.add_catch(                                     # type: ignore[attr-defined]
-                sfn.Pass(self, f"{name}Failed", result=sfn.Result.from_object(
-                    {"status": "failed", "task": name})),
-                errors=["States.ALL"], result_path="$.error",
-            )
-            return task
-
-        financials_branches = sfn.Parallel(self, "FinancialsBranches", result_path="$.branches")
-        financials_branches.branch(
-            _resilient(soundness_task, "Soundness").next(_resilient(tone_task, "Tone")))
-        financials_branches.branch(_resilient(balancete_task, "Balancete"))
-        financials_branches.branch(_resilient(cvm_statements_task, "CvmStatements"))
-        # #152 — quarterly data on the monthly cadence: the store only changes when an issuer
-        # publishes a new workbook, and a re-run over an unchanged quarter rewrites the same KPIs.
-        financials_branches.branch(_resilient(issuer_kpis_task, "IssuerKpis"))
-
-        financials_pipeline = sfn.StateMachine(
-            self,
-            "OncaFinancialsPipeline",
-            definition_body=sfn.DefinitionBody.from_chainable(financials_branches),
-            # The branches run concurrently now, so this bounds the slowest one (soundness →
-            # tone) rather than their sum.
-            timeout=Duration.minutes(45),
-        )
-        # Monthly: the 6th at 06:00 UTC (03:00 BRT) — a few days after month-end so BCB has
-        # published. The no-op guard skips cheaply on months where the quarter is unchanged.
-        events.Rule(
-            self,
-            "OncaFinancialsScheduleMonthly",
-            schedule=events.Schedule.cron(minute="0", hour="6", day="6"),
-            enabled=True,
-        ).add_target(targets.SfnStateMachine(financials_pipeline))
+        # --- ADR 030 stack split (2026-12-06): the monthly financials pipeline (ADR 022 Phase 3:
+        # soundness → FinBERT tone, balancete, CVM statements, issuer KPIs) and the CPO Product
+        # Radar (#159) live in OncaFinancialsStack (infra/financials_stack.py). They talk to the
+        # daily pipeline only through S3 (soundness/, balancete/, financials/, financial_tone/,
+        # product_radar/); nothing in this stack calls them.
 
         # --- ADR 030: monitoring — alarms on the user paths, size watch, authenticated canary ---
         # Both 2026-11-03 incidents (a Google login 500, a feed over Lambda's 6 MB response cap)
@@ -4413,13 +4120,7 @@ class OncaPrototypeStack(Stack):
                "ABS(g)", {"g": cloudwatch.Metric(namespace="Onca", metric_name="FeedGrowthPct",
                                                  period=Duration.hours(1), statistic="Maximum")},
                30, period=Duration.hours(1))
-        _alarm("OncaAlarmFinancialsPipeline",
-               "ADR 030: the monthly financials pipeline (Basileia, balancete, CVM, FinBERT tone) "
-               "failed or timed out.",
-               "FILL(f,0) + FILL(t,0)",
-               {"f": financials_pipeline.metric_failed(period=Duration.days(1), statistic="Sum"),
-                "t": financials_pipeline.metric_timed_out(period=Duration.days(1), statistic="Sum")},
-               1, period=Duration.days(1))
+        # The financials pipeline's failure alarm moved with it (OncaFinancialsStack, 2026-12-06).
         _cert_arns = [onssa_certificate.certificate_arn] + ([_auth_cert] if _auth_cert else []) + [
             d["cert_arn"] for d in tenant_domains if d.get("cert_arn")]
         _certs = {f"c{i}": cloudwatch.Metric(namespace="AWS/CertificateManager", metric_name="DaysToExpiry",
@@ -4499,11 +4200,12 @@ class OncaPrototypeStack(Stack):
         )
         # #291: every Lambda that calls Bedrock invokes through the tagged profiles. The
         # existing grants already cover the foundation models a profile resolves to; a profile
-        # call ALSO needs InvokeModel on the profile ARN itself.
+        # call ALSO needs InvokeModel on the profile ARN itself. (The CPO radar, in
+        # OncaFinancialsStack since 2026-12-06, takes the profile ARNs from cdk.json.)
         profiles_json = self.to_json_string(self.model_profiles)
         for fn in (synth, regulatory_fn, reconcile_fn, seed_fn, tows_fn, porter_fn, pestle_fn,
                    ansoff_fn, bcg_fn, four_corners_fn, seven_s_fn, agent_fn, agent_api_fn,
-                   gaps_fn, cpo_radar_fn):
+                   gaps_fn):
             fn.add_environment("MODEL_PROFILES", profiles_json)
             fn.add_to_role_policy(iam.PolicyStatement(
                 actions=["bedrock:InvokeModel", "bedrock:Converse"],
@@ -4579,6 +4281,17 @@ if _ew_names:
                           **_ew_names)
 else:
     print(f"WARNING: no '{EW_CONTEXT_KEY}' cdk context; OncaEarlyWarningStack is not synthesized")
+# ADR 030 stack split (2026-12-06) — the monthly financials pipeline and the CPO radar, moved out
+# of the main stack; its resources come in by NAME from the "financials" cdk.json context.
+from financials_stack import CONTEXT_KEY as FIN_CONTEXT_KEY  # noqa: E402
+from financials_stack import OncaFinancialsStack, financials_names  # noqa: E402
+
+_fin_names = financials_names(app.node.try_get_context(FIN_CONTEXT_KEY))
+if _fin_names:
+    OncaFinancialsStack(app, "OncaFinancialsStack", runtime=LAMBDA_RUNTIME, asset=LAMBDA_ASSET,
+                        **_fin_names)
+else:
+    print(f"WARNING: no '{FIN_CONTEXT_KEY}' cdk context; OncaFinancialsStack is not synthesized")
 # App-wide identification + Cost Explorer allocation tag across every resource in both
 # stacks (the standalone "tr:project-name" tag OncaPrototypeStack used to carry alongside
 # this one was retired 2026-09-14 — every fork now rolls up under this single "project" key).

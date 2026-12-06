@@ -44,6 +44,18 @@
       "digests_bucket": "onca-digests-668449743071",
       "alerts_topic_arn": "arn:aws:sns:us-east-1:668449743071:OncaPrototypeStack-OncaAlertsTopicBA1A44C7-8rpLPBhiJSfZ"
     },
+    "financials": {
+      "digests_bucket": "onca-digests-668449743071",
+      "raw_bucket": "onca-raw-668449743071",
+      "entities_table": "OncaPrototypeStack-OncaEntitiesTable3059EA3F-E0365PO34Y6J",
+      "kb_id": "MHFHPHYIQH",
+      "kb_data_source_id": "TJIHHPTRIM",
+      "alerts_topic_arn": "arn:aws:sns:us-east-1:668449743071:OncaPrototypeStack-OncaAlertsTopicBA1A44C7-8rpLPBhiJSfZ",
+      "model_profiles": {
+        "amazon.nova-micro-v1:0": "arn:aws:bedrock:us-east-1:668449743071:application-inference-profile/76swhzg1u2xa",
+        "amazon.nova-lite-v1:0": "arn:aws:bedrock:us-east-1:668449743071:application-inference-profile/id71iwyvauq9"
+      }
+    },
     "onboard": {
       "tenant_config_table": "OncaPrototypeStack-OncaTenantConfigCADB28F8-IM6BJDHGUAPH",
       "federated_map_table": "OncaPrototypeStack-OncaFederatedTenantMapTableDD7187F6-14H066V17QZ1M",

@@ -136,10 +136,11 @@ def test_handler_stage_starts_one_ingestion_job_only_when_written(monkeypatch):
 
 
 def test_cdk_wires_the_financials_lambda_to_the_kb():
-    src = (Path(__file__).resolve().parents[1] / "infra" / "app.py").read_text()
-    block = src[src.index('"OncaFinancials",'):src.index("balancete_fn = lambda_.Function(")]
+    # ADR 030 stack split: the financials Lambdas live in OncaFinancialsStack since 2026-12-06.
+    src = (Path(__file__).resolve().parents[1] / "infra" / "financials_stack.py").read_text()
+    block = src[src.index('soundness = fn("Soundness"'):src.index('balancete = fn("Balancete"')]
     assert '"ONCA_PILAR3_KB": "true"' in block and '"ONCA_KB_DATA_SOURCE_ID"' in block
-    assert 'raw_bucket.grant_put(financials_fn, "pilar3/*")' in block
+    assert 'raw.grant_put(soundness, "pilar3/*")' in block
     assert "bedrock:StartIngestionJob" in block
     reqs = (Path(__file__).resolve().parents[1] / "requirements.txt").read_text()
     assert "pypdf" in reqs                                        # the Lambda bundle needs it
