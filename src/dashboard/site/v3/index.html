@@ -3034,6 +3034,22 @@ function rowsBcbSanctions(list) {
 }
 // Pix: the BCB's own register of personal-data incidents with Pix keys (DICT). Public bodies appear
 // too — exactly as the BCB lists them. The count is keys exposed, never account balances.
+// #397 M4 — the early-warning band. A STATISTICAL rank against every scored institution of the
+// base month, from public BCB data; never a statement about an institution (defamation guard).
+function rowsEarlyWarning(ew) {
+  ew = ew || {};
+  const pct = v => v == null ? "n/d" : nf(v * 100, 1) + "%";
+  const ci = v => Array.isArray(v) ? " (IC 95% " + v.map(x => nf(x, 2)).join("–") + ")" : "";
+  const ev = ew.evaluation || {};
+  const head = `<div class="hd-note" style="padding:var(--s3) var(--s4) 0">${U.esc(ew.wording || "")}
+    <br>Mês-base ${U.esc(String(ew.base_month || "—"))} · ${U.esc(nf(ew.scored_institutions || 0, 0))} instituições pontuadas · modelo ${U.esc(ew.model_version || "—")}${ev.events ? ` · teste fora do tempo ${U.esc(ev.window || "")}: ${U.esc(nf(ev.events, 0))} eventos, ${U.esc(pct(ev.recall_top5_events))} captados nos 5% mais altos${U.esc(ci(ev.recall_top5_events_ci95))}` : ""}</div>`;
+  const list = (ew.rows || []).filter(inSector);
+  if (!list.length) return head + U.empty("Nenhuma instituição do seu escopo nas faixas Elevada ou Observação neste mês-base.", "Modelo de alerta antecipado · dados públicos do BCB", "○");
+  return head + list.slice(0, 25).map(r => `<div class="exrow">
+    <span class="badge badge--${r.band === "elevated" ? "high" : "warn"}" title="${U.esc((ew.bands || {})[r.band] || "")}">${U.esc(r.band_label || r.band)}</span>
+    <span class="ent" title="${U.esc(r.label || "—")}">● ${U.esc(r.label || "—")}</span>
+    <span class="ttl" title="probabilidade modelada e calibrada de regime do BCB em 12 meses; principais fatores do modelo">prob. modelada 12m ${U.esc(pct(r.probability_12m))} · fatores: ${U.esc((r.drivers || []).join(", ") || "—")}</span></div>`).join("");
+}
 function rowsPixIncidents(list) {
   list = (list || []).filter(inSector);
   if (!list.length) return U.empty("Nenhum incidente com dados de chaves Pix registrado pelo BCB no período.", "Banco Central · Registro de incidentes com dados pessoais", "○");
@@ -3881,7 +3897,11 @@ function render() {
              "mais recente primeiro · fontes linkadas", rowsEnforcement(p.resolution), { nav: "resolution" })) +
       band("Exposição a insolvência", "", panel("RJ / falência · contrapartes em distress", null, "prioridade", rowsRisk(p.register), { nav: "register" })) +
       band("Risco operacional", "incidentes com dados de chaves Pix · registro do BCB",
-           panel("Incidentes com dados de chaves Pix", (p.pix_incidents || []).filter(inSector).length, "período do incidente · 24 meses", rowsPixIncidents(p.pix_incidents), { nav: "pix" }));
+           panel("Incidentes com dados de chaves Pix", (p.pix_incidents || []).filter(inSector).length, "período do incidente · 24 meses", rowsPixIncidents(p.pix_incidents), { nav: "pix" })) +
+      // #397 M4: present only when /api/feed attached it (allowlisted tenant, never in feed.json)
+      (p.early_warning ? band("Alerta antecipado", "faixa estatística de risco · modelo · dados públicos do BCB",
+           panel(p.early_warning.title, (p.early_warning.rows || []).filter(inSector).length,
+             "faixa estatística · não é afirmação sobre a instituição", rowsEarlyWarning(p.early_warning), { nav: "early_warning" })) : "");
   } else if (OFFICER === "cco") {
     // #211: client feeds withhold the operator-only integrity audit — the hero then reads the
     // client-visible severe signal (critical/high enforcement) instead of a fake "0 · Controlado".

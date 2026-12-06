@@ -2619,8 +2619,20 @@ class OncaPrototypeStack(Stack):
                 # #187: dashboard upgrade CTAs link to the storefront (Signals-Storefront
                 # #6/#7/#8/#10 closed 2026-10-03; checkout attaches to the tenant).
                 "ONCA_UPGRADE_LIVE": "true",
+                # #397 M4 (owner sign-off 2026-12-03): the early-warning panel on the Risk
+                # board, attached per request for ALLOWLISTED tenants only (never in feed.json).
+                # Add a client tenant here only with the owner's per-tenant go.
+                "ONCA_DIGESTS_BUCKET": digests_bucket.bucket_name,
+                "ONCA_EARLY_WARNING_LIVE": "true",
+                "ONCA_EARLY_WARNING_TENANTS": "qa-internal-admin",
             },
         )
+        # #397 M4: the one scores object, read-only (written by OncaEarlyWarningStack)
+        # GetObject on that key only (no List, no bucket-level reads): a missing key answers 403,
+        # which feed_api treats like "no scores yet".
+        feed_api_fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["s3:GetObject"],
+            resources=[digests_bucket.arn_for_objects("risk/early_warning/latest.json")]))
         site_bucket.grant_read(feed_api_fn)  # reads feed.json
         tenant_config_table.grant_read_data(feed_api_fn)  # tenant → modules
 

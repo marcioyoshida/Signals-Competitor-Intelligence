@@ -28,6 +28,8 @@ OUT_PREFIX = "risk/early_warning/"
 MODEL_PREFIX = "models/early_warning/"
 POINTER_PARAM = "/onca/early-warning/model-version"
 BALANCETE_KEY = "balancete/index.json"
+LATEST_KEY = OUT_PREFIX + "latest.json"      # what GET /api/feed reads (#397 M4)
+EVAL_WINDOW = "test_2016_2025"
 UA = {"User-Agent": "Mozilla/5.0 (compatible; OncaEarlyWarning/1.0)"}
 SCHEMA = "onca/early-warning-scores/v1"
 
@@ -130,9 +132,28 @@ def tracked_cnpjs(bucket: str, *, s3=None) -> dict[str, str]:
     return out
 
 
+def evaluation(metrics: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The served model's out-of-time numbers with 95% CIs (shown on the board, #397 M4)."""
+    m = ((metrics or {}).get("models") or {}).get("hist_gbm_serving") or {}
+    w = m.get(EVAL_WINDOW) or {}
+    if not w:
+        return None
+    return {"window": "2016-2025", "events": w.get("events"),
+            "recall_top5_events": w.get("recall_top5_events"), "pr_auc_lift": w.get("pr_auc_lift"),
+            "ci95": {k: (w.get("ci95") or {}).get(k) for k in ("recall_top5_events", "pr_auc_lift")}}
+
+
+def load_metrics(bucket: str, version: str, *, s3=None) -> dict[str, Any] | None:
+    try:
+        return json.loads((s3 or _s3()).get_object(Bucket=bucket, Key=f"{MODEL_PREFIX}{version}/metrics.json")["Body"].read())
+    except Exception as e:  # the panel then shows no evaluation block; scoring still runs
+        print(f"early-warning: metrics.json unreadable for {version}: {type(e).__name__}")
+        return None
+
+
 def build(model: ew_serve.Model, ym: int, basileia_rows: list[dict], cadastro: list[dict],
           cur: dict, prev_q: dict, prev_y: dict, tracked: dict[str, str],
-          now: dt.datetime | None = None) -> dict[str, Any]:
+          now: dt.datetime | None = None, metrics: dict[str, Any] | None = None) -> dict[str, Any]:
     bas = ih.basileia(basileia_rows)
     prud = ih.attach(cur.keys(), cadastro, bas, {})
     rows = {c: {**r, **prud[c]} for c, r in cur.items()}
@@ -151,6 +172,7 @@ def build(model: ew_serve.Model, ym: int, basileia_rows: list[dict], cadastro: l
             "scored_institutions": len(scored), "band_counts": bands,
             "bands": {"elevated": "top 5% of scored institutions this base month",
                       "watch": "top 5-15%", "baseline": "the rest"},
+            "evaluation": evaluation(metrics),
             "basileia_coverage": round(sum(1 for r in rows.values() if r.get("basileia") is not None) / max(len(rows), 1), 4),
             "note": ("Statistical risk band from public COSIF and IF.data figures. It ranks institutions "
                      "by modelled 12-month probability of a BCB resolution regime; it is not a statement "
@@ -168,8 +190,8 @@ def run(bucket: str, *, today: dt.date | None = None, force: bool = False, s3=No
     key = f"{OUT_PREFIX}{ym}.json"
     if not force:
         try:
-            prev = json.loads(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
-            if prev.get("model_version") == model.version:
+            prev = json.loads(s3.get_object(Bucket=bucket, Key=LATEST_KEY)["Body"].read())
+            if prev.get("model_version") == model.version and prev.get("base_month") == ym:
                 return {"status": "noop", "base_month": ym, "model_version": model.version}
         except s3.exceptions.NoSuchKey:
             pass
@@ -179,9 +201,12 @@ def run(bucket: str, *, today: dt.date | None = None, force: bool = False, s3=No
     cur, prev_q, prev_y = (_bulk_rows(m) for m in (ym, ch_add(ym, -3), ch_add(ym, -12)))
     if not cur:
         raise RuntimeError(f"no bulk rows for {ym}")
-    doc = build(model, ym, bas_rows, cadastro, cur, prev_q, prev_y, tracked_cnpjs(bucket, s3=s3))
-    s3.put_object(Bucket=bucket, Key=key, Body=json.dumps(doc, ensure_ascii=False, indent=1).encode("utf-8"),
-                  ContentType="application/json")
+    doc = build(model, ym, bas_rows, cadastro, cur, prev_q, prev_y, tracked_cnpjs(bucket, s3=s3),
+                metrics=load_metrics(bucket, model.version, s3=s3))
+    body = json.dumps(doc, ensure_ascii=False, indent=1).encode("utf-8")
+    s3.put_object(Bucket=bucket, Key=key, Body=body, ContentType="application/json")
+    # latest.json last: a reader never sees a pointer to a base month that failed to write
+    s3.put_object(Bucket=bucket, Key=LATEST_KEY, Body=body, ContentType="application/json")
     return {"status": "ok", "base_month": ym, "model_version": model.version, "key": key,
             "scored_institutions": doc["scored_institutions"], "tracked_scored": len(doc["records"]),
             "band_counts": doc["band_counts"], "basileia_coverage": doc["basileia_coverage"]}

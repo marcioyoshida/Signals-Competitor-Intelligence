@@ -128,7 +128,18 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
 
         s3 = boto3.client("s3")
         upgrade = upgrade_info()
-        etag = _etag(s3.head_object(Bucket=bucket, Key="feed.json").get("ETag", ""),
+        # #397 M4: the early-warning panel is attached HERE, per allowlisted tenant, and never
+        # enters the shared feed.json (which public and operator copies are derived from).
+        from src.dashboard import early_warning_panel as ewp
+        ew_bucket = os.environ.get("ONCA_DIGESTS_BUCKET") if ewp.enabled_for(tenant_id, tier) else None
+        ew_tag = ""
+        if ew_bucket:
+            try:
+                ew_tag = s3.head_object(Bucket=ew_bucket, Key=ewp.LATEST_KEY).get("ETag", "")
+            except Exception as exc:  # no scores yet: the board simply has no panel
+                print(f"feed_api: early-warning scores unavailable: {type(exc).__name__}")
+                ew_bucket = None
+        etag = _etag(s3.head_object(Bucket=bucket, Key="feed.json").get("ETag", "") + ew_tag,
                      tenant_id, tier, modules, billing, upgrade,
                      [(cfg or {}).get(k) for k in ("watchlist", "score_weights", "alert_prefs")])
         cache = {"cache-control": "private, no-cache", "etag": etag}
@@ -143,6 +154,11 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         # #302: the tenant's own watchlist / weights, applied inside its scope (never widens it)
         from src.dashboard.watchlist import apply_to_feed
         apply_to_feed(scoped, cfg)
+        if ew_bucket:
+            try:   # never let the panel take the whole board down
+                ewp.attach(scoped, json.loads(s3.get_object(Bucket=ew_bucket, Key=ewp.LATEST_KEY)["Body"].read()))
+            except Exception as exc:
+                print(f"feed_api: early-warning panel skipped: {type(exc).__name__}")
         scoped["tenant"] = tenant_id
         scoped["tier"] = tier
         scoped["billing"] = billing
