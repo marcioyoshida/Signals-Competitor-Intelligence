@@ -198,8 +198,69 @@ def conglomerate_leaders(snapshot: Iterable[Mapping[str, Any]]) -> dict[str, str
     return out
 
 
+# #394: from 2024 the ranking writes register abbreviations and a licence suffix ("BCO DAYCOVAL
+# S.A", "STONE IP", "ZEMA CFI", "BCO DO EST. DO PA S.A."), which the register's own names and the
+# registry's aliases don't carry. Only a trailing legal-form word is dropped, never a brand word.
+_ABBREV = ((r"\bbco\b", "banco"), (r"\best\b", "estado"))
+_LEGAL_TAIL = re.compile(r"\s+(ip|scfi|cfi|scd|sep|cc|bm|dtvm|ctvm|s a|sa|ltda)$")
+
+
+def name_variants(key: str) -> list[str]:
+    """``key`` (a ``name_key``), then with abbreviations expanded, then with each trailing
+    legal-form word dropped in turn. Tried in order; the first that matches wins."""
+    out = [key]
+    k = key
+    for pat, rep in _ABBREV:
+        k = re.sub(pat, rep, k)
+    out.append(k)
+    while True:
+        k2 = _LEGAL_TAIL.sub("", k).strip()
+        if k2 == k or not k2:
+            break
+        k = k2
+        out.append(k)
+    # "PAYPAL DO BRASIL IP" is the registry's "PAYPAL": drop a trailing country, unless only
+    # a bare "banco" would be left ("BANCO DO BRASIL" never becomes "BANCO").
+    k2 = re.sub(r"\s+(do )?brasil$", "", k).strip()
+    if k2 != k and re.sub(r"^banco\b", "", k2).strip():
+        out.append(k2)
+    return list(dict.fromkeys(v for v in out if v))
+
+
+def leader_for(leaders: Mapping[str, str], name: Any) -> str | None:
+    """The leader root of a conglomerate row's name in that quarter's register, or None."""
+    for v in name_variants(name_key(name)):
+        if v in leaders:
+            return leaders[v]
+    return None
+
+
+# A looser form ("FUTURO SCD" -> "FUTURO") may land on a namesake outside this ranking, which
+# lists banks, financeiras and payment institutions only (the namesake was a pension fund).
+NOT_RANKED = frozenset({"insurance", "consorcio", "real-estate-funds", "agri-funds", "pension"})
+
+
+def resolve_unique(name: Any, resolve_name: Callable[[str], list[str]],
+                   industries_of: Callable[[str], Iterable[str]] | None = None) -> str | None:
+    """A registry name lookup that binds only on a single hit. An ambiguous variant stops the
+    search: a looser form of the same name can only be more ambiguous. A hit on a looser form
+    is refused when ``industries_of`` says the entity is none of the ranked kinds."""
+    for i, v in enumerate(name_variants(name_key(name))):
+        hits = resolve_name(v)
+        if len(hits) == 1:
+            if i and industries_of is not None:
+                inds = set(industries_of(hits[0]) or ())
+                if inds and inds <= NOT_RANKED:
+                    return None
+            return hits[0]
+        if hits:
+            return None
+    return None
+
+
 def attribute(rows: list[dict[str, Any]], emap: Mapping[str, Any], leaders: Mapping[str, str],
-              resolve_name: Callable[[str], list[str]] | None = None) -> list[dict[str, Any]]:
+              resolve_name: Callable[[str], list[str]] | None = None,
+              industries_of: Callable[[str], Iterable[str]] | None = None) -> list[dict[str, Any]]:
     """Set ``entity_id``, ``direct_entity_id`` and ``attribution`` on each row."""
     for r in rows:
         r["entity_id"] = r["direct_entity_id"] = None
@@ -209,15 +270,15 @@ def attribute(rows: list[dict[str, Any]], emap: Mapping[str, Any], leaders: Mapp
             r["direct_entity_id"] = eh.entity_at(emap, r["cnpj8"], r["as_of"], level="direct")
             r["attribution"] = "dated" if r["entity_id"] else None
             continue
-        leader = leaders.get(name_key(r["name"]))
+        leader = leader_for(leaders, r["name"])
         if leader:
             r["leader_cnpj8"] = leader
             r["entity_id"] = r["direct_entity_id"] = eh.entity_at(emap, leader, r["as_of"])
             r["attribution"] = "dated" if r["entity_id"] else None
         if not r["entity_id"] and resolve_name:
-            hits = resolve_name(name_key(r["name"]))
-            if len(hits) == 1:
-                r["entity_id"] = r["direct_entity_id"] = hits[0]
+            hit = resolve_unique(r["name"], resolve_name, industries_of)
+            if hit:
+                r["entity_id"] = r["direct_entity_id"] = hit
                 r["attribution"] = "name"
     return rows
 

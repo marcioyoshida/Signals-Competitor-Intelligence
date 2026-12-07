@@ -47,6 +47,13 @@ def main() -> int:
             names[n] = reg.resolve_by_name(n)
         return names[n]
 
+    inds: dict[str, list[str]] = {}
+
+    def industries_of(eid: str) -> list[str]:
+        if eid not in inds:
+            inds[eid] = list((reg.get_entity(eid) or {}).get("industries") or [])
+        return inds[eid]
+
     ps = rh.periods()
     fresh = {rh.label(p) for p in ps[-args.refetch:]} if args.refetch else set()
     rows, published, missing = [], [], []
@@ -65,7 +72,7 @@ def main() -> int:
         published.append(rh.label(p))
         q = min(eh.quarter_of(rh.period_end(p)), emap["quarters"][1])
         leaders = rh.conglomerate_leaders(eh.get_snapshot(s3, args.bucket, q) or [])
-        rows += rh.attribute(doc["rows"], emap, leaders, resolve)
+        rows += rh.attribute(doc["rows"], emap, leaders, resolve, industries_of)
     s = rh.build_series(rows, dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), published, missing)
     print(f"periods: {len(published)} published ({published[0]}..{published[-1]}), not published: {missing}")
     att = sum(1 for r in rows if r.get("entity_id"))
