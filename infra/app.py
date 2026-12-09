@@ -1246,12 +1246,29 @@ class OncaPrototypeStack(Stack):
             prune=False,
         )
 
+        # ADR 030 resource budget: the detector and framework Lambdas below share two roles
+        # instead of one ServiceRole + DefaultPolicy each (52 resources -> 4). Two, not one, so the
+        # 15 functions without a model never gain Bedrock. Each role's grants are the union of
+        # what its functions had; the per-function grant calls below stay (CDK dedupes identical
+        # statements). OncaWatchlistQsa keeps its own role: it alone WRITES the entities table.
+        def _shared_lambda_role(id_: str) -> iam.Role:
+            role = iam.Role(self, id_, assumed_by=iam.ServicePrincipal("lambda.amazonaws.com"),
+                            managed_policies=[iam.ManagedPolicy.from_aws_managed_policy_name(
+                                "service-role/AWSLambdaBasicExecutionRole")])
+            digests_bucket.grant_read_write(role)
+            entities_table.grant_read_data(role)
+            return role
+
+        detector_role = _shared_lambda_role("OncaDetectorRole")        # no model access
+        framework_llm_role = _shared_lambda_role("OncaFrameworkLlmRole")  # Bedrock via the grants below
+
         # Feature store (ADR 003 Wave 0): derive per-entity rolling features from
         # the durable narrative history (never raw) -> features/latest.json. Runs
         # BEFORE synth in the pipeline so Wave 1 detectors can read it. No LLM.
         feature_fn = lambda_.Function(
             self,
             "OncaFeatureStore",
+            role=detector_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.feature_store.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1274,6 +1291,7 @@ class OncaPrototypeStack(Stack):
         silence_fn = lambda_.Function(
             self,
             "OncaSilence",
+            role=detector_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.silence.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1296,6 +1314,7 @@ class OncaPrototypeStack(Stack):
         longitudinal_fn = lambda_.Function(
             self,
             "OncaLongitudinal",
+            role=detector_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.longitudinal.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1317,6 +1336,7 @@ class OncaPrototypeStack(Stack):
         comparative_fn = lambda_.Function(
             self,
             "OncaComparative",
+            role=detector_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.comparative.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1339,6 +1359,7 @@ class OncaPrototypeStack(Stack):
         thematic_fn = lambda_.Function(
             self,
             "OncaThematic",
+            role=detector_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.thematic.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1362,6 +1383,7 @@ class OncaPrototypeStack(Stack):
         regulatory_fn = lambda_.Function(
             self,
             "OncaRegulatory",
+            role=framework_llm_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.regulatory.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1399,6 +1421,7 @@ class OncaPrototypeStack(Stack):
         cohort_fn = lambda_.Function(
             self,
             "OncaCohort",
+            role=detector_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.cohort.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1420,6 +1443,7 @@ class OncaPrototypeStack(Stack):
         swot_fn = lambda_.Function(
             self,
             "OncaSwot",
+            role=detector_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.swot_store.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1442,6 +1466,7 @@ class OncaPrototypeStack(Stack):
         reconcile_fn = lambda_.Function(
             self,
             "OncaSwotReconcile",
+            role=framework_llm_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.swot_reconcile.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1478,6 +1503,7 @@ class OncaPrototypeStack(Stack):
         seed_fn = lambda_.Function(
             self,
             "OncaSwotSeed",
+            role=framework_llm_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.swot_seed.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1511,6 +1537,7 @@ class OncaPrototypeStack(Stack):
         maintenance_fn = lambda_.Function(
             self,
             "OncaSwotMaintenance",
+            role=detector_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.swot_maintenance.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1531,6 +1558,7 @@ class OncaPrototypeStack(Stack):
         tows_fn = lambda_.Function(
             self,
             "OncaTows",
+            role=framework_llm_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.tows.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1561,6 +1589,7 @@ class OncaPrototypeStack(Stack):
         porter_fn = lambda_.Function(
             self,
             "OncaPorter",
+            role=framework_llm_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.porter.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1589,6 +1618,7 @@ class OncaPrototypeStack(Stack):
         pestle_fn = lambda_.Function(
             self,
             "OncaPestle",
+            role=framework_llm_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.pestle.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1617,6 +1647,7 @@ class OncaPrototypeStack(Stack):
         ansoff_fn = lambda_.Function(
             self,
             "OncaAnsoff",
+            role=framework_llm_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.ansoff.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1648,6 +1679,7 @@ class OncaPrototypeStack(Stack):
         bcg_fn = lambda_.Function(
             self,
             "OncaBcg",
+            role=framework_llm_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.bcg.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1676,6 +1708,7 @@ class OncaPrototypeStack(Stack):
         four_corners_fn = lambda_.Function(
             self,
             "OncaFourCorners",
+            role=framework_llm_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.four_corners.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1707,6 +1740,7 @@ class OncaPrototypeStack(Stack):
         seven_s_fn = lambda_.Function(
             self,
             "OncaSevenS",
+            role=framework_llm_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.seven_s.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1737,6 +1771,7 @@ class OncaPrototypeStack(Stack):
         autoapprove_fn = lambda_.Function(
             self,
             "OncaAutoApprove",
+            role=detector_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.curate.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1758,6 +1793,7 @@ class OncaPrototypeStack(Stack):
         threads_fn = lambda_.Function(
             self,
             "OncaThreads",
+            role=detector_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.threads.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1778,6 +1814,7 @@ class OncaPrototypeStack(Stack):
         behavioral_fn = lambda_.Function(
             self,
             "OncaBehavioral",
+            role=detector_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.behavioral.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1800,6 +1837,7 @@ class OncaPrototypeStack(Stack):
         relational_fn = lambda_.Function(
             self,
             "OncaRelational",
+            role=detector_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.relational.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1850,6 +1888,7 @@ class OncaPrototypeStack(Stack):
         operatives_fn = lambda_.Function(
             self,
             "OncaOperatives",
+            role=detector_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.operatives.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1868,6 +1907,7 @@ class OncaPrototypeStack(Stack):
         predictive_fn = lambda_.Function(
             self,
             "OncaPredictive",
+            role=detector_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.predictive.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
@@ -1892,6 +1932,7 @@ class OncaPrototypeStack(Stack):
         ecosystem_fn = lambda_.Function(
             self,
             "OncaEcosystem",
+            role=detector_role,
             runtime=LAMBDA_RUNTIME,
             handler="src.synth.ecosystem.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),

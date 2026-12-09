@@ -179,7 +179,17 @@ was failing. Two steps, each deployed and checked on its own:
    the Board and EarlyWarning stacks. No exports. Deploy it with `--exclusively` after staging
    `build/lambda`. CI deploys only the main stack.
 
+3. **Shared detector and framework roles** (425 → 379, 2026-12-09). 25 Lambdas lose their own
+   ServiceRole + DefaultPolicy and share two roles:
+   - `OncaDetectorRole` covers 15 functions without a model: digests read/write and entities
+     read. It has no Bedrock.
+   - `OncaFrameworkLlmRole` covers 10 functions: the same plus the Bedrock statements they
+     already had.
+
+   Each role holds the union of its functions' old grants. The only widening is entities-table
+   **read** for nine detectors. `OncaWatchlistQsa` keeps its own role, because it alone writes
+   the entities table.
+
 Still available if room runs short again:
 - **Remove the old Cognito pool**, migration phase P5 (about −32). It waits on the owner's
   sign-in check of the new pool.
-- **One shared role for the 26 detector and framework Lambdas** (about −50). This is an in-place role swap.
