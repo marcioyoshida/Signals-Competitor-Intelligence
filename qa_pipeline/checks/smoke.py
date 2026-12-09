@@ -34,6 +34,9 @@ from qa_pipeline.lib import auth, config
 from qa_pipeline.lib.browser import ARTIFACTS_BUCKET, CHROMIUM_LAUNCH_ARGS, upload_artifact
 from qa_pipeline.lib.checklist import Checklist
 
+# The /exec boards (ADR 032), by their data-officer key.
+BOARDS = ("cso", "risk", "cro", "cco", "cpo")
+
 
 def run(event: dict) -> dict:
     persona = config.officer_suite_persona(event)   # Entry tier has no officer suite (ADR 016)
@@ -63,9 +66,12 @@ def run(event: dict) -> dict:
         c.check("session_persists_across_reload", logged_in and not gate_showing,
                 f"isLoggedIn={logged_in} gate_showing={gate_showing}")
 
-        # 3. Core action: officer board renders with the expected 4 officer tabs.
-        tab_count = page.evaluate("() => document.querySelectorAll('#officerTabs a').length")
-        c.check("officer_tabs_render", tab_count == 4, f"found {tab_count}, expected 4")
+        # 3. Core action: officer board renders the five boards of ADR 032 (Risk joined the
+        # original four; this check failed nightly from 11-13 while it still expected 4).
+        tabs = page.evaluate(
+            "() => [...document.querySelectorAll('#officerTabs a')].map(a => a.dataset.officer)")
+        c.check("officer_tabs_render", sorted(tabs) == sorted(BOARDS),
+                f"found {tabs}, expected {list(BOARDS)}")
 
         # 4. Officer tab switch actually routes.
         page.click('#officerTabs a[data-officer="cro"]')

@@ -1446,7 +1446,9 @@ class OncaPrototypeStack(Stack):
             handler="src.synth.swot_reconcile.lambda_handler",
             code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
             timeout=Duration.minutes(5),
-            memory_size=512,
+            # 512 MB sat at its ceiling from at least 2026-12-03 and was OOM-killed on 12-08,
+            # failing the whole pipeline run (3 retries, then ExecutionFailed).
+            memory_size=1024,
             environment={
                 "PYTHONPATH": "/var/task",
                 "ONCA_DIGESTS_BUCKET": digests_bucket.bucket_name,
