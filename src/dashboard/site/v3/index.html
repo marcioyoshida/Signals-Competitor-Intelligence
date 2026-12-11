@@ -533,7 +533,24 @@
   body.view-hoje #macroStrip, body.view-hoje #askOpen, body.view-hoje #recsBand { display:none; }
   /* #327 Conselho — board briefs */
   body.view-conselho #macroStrip, body.view-conselho #askOpen, body.view-conselho #recsBand,
-  body.view-conselho #officerTabs, body.view-conselho .selwrap, body.view-conselho #askFab { display:none; }
+  body.view-conselho .selwrap, body.view-conselho #askFab { display:none; }
+  /* #411: Conselho keeps the board tabs as the way back to a board (a tab opens its Painel);
+     no tab is "current" here, the view is the whole board pack. */
+  body.view-conselho #officerTabs a[aria-current="page"] { color:var(--ink-2); background:none; border-color:transparent; }
+  /* #411: on desktop a tab group never splits across two rows ("Conselho" and "Regulatório" hung
+     alone at 1280–1440). If the bar runs out of room, whole groups move; the signed-in e-mail is
+     moved to the "Sua conta" button (its tooltip and the account sheet). */
+  @media (min-width: 1181px) {
+    .appbar { flex-wrap: wrap; row-gap: var(--s1); }
+    #viewTabs, #officerTabs { flex-wrap: nowrap; flex-shrink: 0; }
+    #viewTabs a, #officerTabs a, #asof { white-space: nowrap; }
+    #authBox { display:inline-flex; align-items:center; gap:var(--s2); min-width:0; }
+    #authBox .sub { display:none; }   /* the e-mail is on "Sua conta" (tooltip + sheet) */
+    .appbar { column-gap: var(--s3); }
+    #officerTabs a { padding-left: 8px; padding-right: 8px; }
+    /* the select reads "Todos os setores"; the word stays for screen readers */
+    .selwrap .hd-note { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  }
   @media (max-width: 430px) { .brand .ctx { display:none; } #viewTabs a { padding:0 12px; } }  /* 3 view tabs */
   .cs-form { display:flex; flex-direction:column; gap:var(--s2); padding:0 var(--s3) var(--s3); }
   .cs-form select, .cs-form textarea, .cs-gate select, .cs-gate textarea { font:inherit; color:var(--ink);
@@ -1192,7 +1209,9 @@ document.getElementById("officerTabs").innerHTML = Object.entries(OFFICERS)
 document.querySelectorAll("#officerTabs a").forEach(a => a.addEventListener("click", (e) => {
   e.preventDefault();
   if (a.getAttribute("data-officer") !== OFFICER) engage("nav", "open", null, a.getAttribute("data-officer"));   // #287
-  writeHash({ officer: a.getAttribute("data-officer") });
+  // #411: from Conselho a board tab opens that board's Painel (Conselho itself has no per-board view)
+  writeHash(VIEW === "conselho" ? { officer: a.getAttribute("data-officer"), view: "painel" }
+    : { officer: a.getAttribute("data-officer") });
 }));
 
 // --- Perguntar à Onça: officer-scoped grounded Q&A (v1 → /exec) ---------------
@@ -1234,6 +1253,7 @@ function renderAuthUI() {
   if (out && !ADMIN) {
     const b = document.createElement("button");
     b.type = "button"; b.className = "btn btn--sm"; b.id = "acctOpenDesk"; b.textContent = "Sua conta";
+    const em = (idClaims() || {}).email; if (em) b.title = em;   // #411: the header no longer prints it
     b.onclick = openAccount; out.before(b);
   }
   renderIdentity();

@@ -27,7 +27,9 @@ def test_v2_uses_only_registered_cognito_urls():
 
 def test_exec_view_state_lives_in_the_hash():
     # #243: officer / view / sector all go through the hash; legacy single tokens still parse
-    assert 'writeHash({ officer: a.getAttribute("data-officer") })' in EXEC
+    assert ': { officer: a.getAttribute("data-officer") });' in EXEC   # a board tab keeps the view …
+    # … except on Conselho, which has no per-board view: the tab opens that board's Painel (#411)
+    assert 'VIEW === "conselho" ? { officer: a.getAttribute("data-officer"), view: "painel" }' in EXEC
     assert 'writeHash({ view: a.getAttribute("data-view") })' in EXEC
     assert "writeHash({ sector: e.target.value })" in EXEC
     assert 'window.addEventListener("hashchange", applyHash);' in EXEC
