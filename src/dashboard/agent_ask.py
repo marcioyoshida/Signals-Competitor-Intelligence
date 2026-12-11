@@ -1077,14 +1077,43 @@ def _card_source_text(c: dict[str, Any]) -> str:
     return " ".join(str(b) for b in bits if b)
 
 
+def _card_subject(c: dict[str, Any]) -> tuple[str, str] | None:
+    """(key, label) of the institution a card is ABOUT, or None for a subject-less card (a
+    regulatory act, a theme). An untracked institution's distress card (#355) is keyed by its id
+    and named by its legal name only."""
+    if c.get("entity"):
+        return str(c["entity"]), str(c.get("entity_label") or "")
+    if str(c.get("id") or "").startswith("distress:cnpj:") and c.get("entity_label"):
+        return str(c["id"]), str(c["entity_label"])
+    return None
+
+
 def drop_unsupported_citations(text: str, cards: list[dict[str, Any]],
                                kb_snippets: list[dict[str, Any]] | None = None) -> str:
     """#405 anti-misattribution: drop a ``[card_id]`` whose card cannot carry the sentence it closes
     — the sentence names an act the card doesn't, or shares no content word with the card at all
     (live 12-10: a CVM cyber-incident claim cited to a fund-registry card). A dropped marker means
-    the claim is shown UNCITED rather than falsely sourced; nothing is ever re-pointed."""
+    the claim is shown UNCITED rather than falsely sourced; nothing is ever re-pointed.
+
+    #413 entity match: when the sentence names an institution that one of the supplied cards is
+    about, the cited card must be about (or list) one of the institutions named — a claim about
+    bank A cited to bank B's distress card shares "liquidação" but not the subject. Names resolve
+    only against the answer's own cards, with ``named_entities``' conservative matcher."""
     supplied = {str(c.get("id")): c for c in cards}
     src_text: dict[str, str] = {}
+    subjects = {k: lbl for k, lbl in (s for s in map(_card_subject, cards) if s)}
+    known = [{"entity": k, "label": lbl} if not k.startswith("distress:cnpj:")
+             else {"entity": "", "label": lbl} for k, lbl in subjects.items()]
+    by_label = {_fold(lbl): k for k, lbl in subjects.items() if k.startswith("distress:cnpj:")}
+
+    def _named(sentence: str) -> set[str]:
+        found = set(_entity_mentions(sentence, [e for e in known if e["entity"]]))
+        fs = f" {' '.join(re.findall(r'[a-z0-9]+', _fold(sentence)))} "
+        for flbl, k in by_label.items():   # untracked institutions: by full legal name only
+            plain = " ".join(re.findall(r"[a-z0-9]+", flbl))
+            if len(plain) >= 4 and f" {plain} " in fs:
+                found.add(k)
+        return found
 
     def _sub(m: re.Match) -> str:
         cid = m.group(1)
@@ -1093,6 +1122,13 @@ def drop_unsupported_citations(text: str, cards: list[dict[str, Any]],
             return m.group(0)
         st = src_text.setdefault(cid, _card_source_text(c))
         sentence = _sentence_before(text, m.start())
+        subj = _card_subject(c)
+        if subj:
+            named = _named(sentence)
+            if named:
+                about = {subj[0]} | {str(e) for e in (c.get("entities") or []) if e}
+                if not (named & about):
+                    return ""
         s_acts, c_acts = act_keys(sentence), act_keys(st)
         if s_acts and c_acts:
             return m.group(0) if acts_match(s_acts, c_acts) else ""
@@ -2032,11 +2068,20 @@ def named_entities(q: str, feed: dict[str, Any], scope: dict[str, Any] | None = 
     generic word, so "o crédito no Brasil" does not scope to BB. Ids of 1–2 characters only match
     as a whole word ("bb", "c6"). The dashboard's scoped entity comes first. Longest match wins
     ties, and at most ``KB_ENTITY_MAX`` are returned."""
+    out = _entity_mentions(q, feed.get("entities") or [])
+    s_ent = str((scope or {}).get("entity") or "")
+    if s_ent:
+        out = [s_ent] + [e for e in out if e != s_ent]
+    return list(dict.fromkeys(out))[:KB_ENTITY_MAX]
+
+
+def _entity_mentions(q: str, entities: list[dict[str, Any]]) -> list[str]:
+    """Every entity id in ``entities`` that ``q`` names (``named_entities``' matcher, uncapped)."""
     def _plain(t: Any) -> str:
         return " ".join(re.findall(r"[a-z0-9]+", _fold(t)))
     fq = f" {_plain(q)} "
     hits: list[tuple[int, str]] = []
-    for e in (feed.get("entities") or []):
+    for e in entities:
         eid = str(e.get("entity") or "")
         if not eid:
             continue
@@ -2053,11 +2098,7 @@ def named_entities(q: str, feed: dict[str, Any], scope: dict[str, Any] | None = 
         if by_id or by_label:
             hits.append((max(len(eid), len(label) if by_label else 0), eid))
     hits.sort(reverse=True)
-    out = [eid for _, eid in hits]
-    s_ent = str((scope or {}).get("entity") or "")
-    if s_ent:
-        out = [s_ent] + [e for e in out if e != s_ent]
-    return list(dict.fromkeys(out))[:KB_ENTITY_MAX]
+    return [eid for _, eid in hits]
 
 
 # DEC-4 (#97): a good precedent is similar AND recent AND has a known-good outcome. Bedrock ranks

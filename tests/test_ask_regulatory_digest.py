@@ -158,3 +158,53 @@ def test_synth_prompt_formats_pct_change_pt_br():
     assert synthesize._pct_br(75.62) == "75,62%"
     assert synthesize._pct_br("n/d") == "n/d"
     assert "pct_change=106,52%" in synthesize._one_line({"fund_name": "Fundo X", "pct_change": 106.52})
+
+
+# --- (5) #413 entity match: a citation must be about the institution the sentence names ---------
+
+def _distress(ent: str, label: str, kind: str = "liquidacao") -> dict:
+    return aa._compact_card({"id": f"distress:{ent}:{kind}", "entity": ent, "entity_label": label,
+                             "entities": [ent], "date": "2026-12-01",
+                             "narrative": f"{label}: Liquidação extrajudicial (desde 2026-11-20). Ato do BCB"})
+
+
+def test_citation_to_another_institutions_card_is_dropped_despite_shared_words():
+    cards = [_distress("banco_alfa", "Banco Alfa"), _distress("banco_beta", "Banco Beta")]
+    text = "O Banco Alfa está em liquidação extrajudicial [distress:banco_alfa:liquidacao] [distress:banco_beta:liquidacao]."
+    out = aa.drop_unsupported_citations(text, cards)
+    assert "[distress:banco_alfa:liquidacao]" in out
+    assert "[distress:banco_beta:liquidacao]" not in out
+    assert "liquidação extrajudicial" in out                     # claim kept, never re-pointed
+
+
+def test_citation_naming_both_institutions_keeps_each_card():
+    cards = [_distress("banco_alfa", "Banco Alfa"), _distress("banco_beta", "Banco Beta")]
+    text = ("O Banco Alfa e o Banco Beta estão em liquidação extrajudicial "
+            "[distress:banco_alfa:liquidacao] [distress:banco_beta:liquidacao].")
+    assert aa.drop_unsupported_citations(text, cards) == text
+
+
+def test_card_listing_the_named_institution_is_kept():
+    group = aa._compact_card({"id": "grupo-gama:1", "entity": "grupo_gama", "entity_label": "Grupo Gama",
+                              "entities": ["grupo_gama", "banco_alfa"],
+                              "narrative": "Grupo Gama anuncia reorganização societária do conglomerado"})
+    cards = [group, _distress("banco_alfa", "Banco Alfa")]
+    text = "O Banco Alfa passa por reorganização societária no conglomerado [grupo-gama:1]."
+    assert aa.drop_unsupported_citations(text, cards) == text
+
+
+def test_untracked_institution_is_matched_by_its_legal_name():
+    untracked = aa._compact_card({"id": "distress:cnpj:00000001:liquidacao", "entity": None,
+                                  "entity_label": "Delta Sociedade de Crédito S.A.", "entities": [],
+                                  "narrative": "Delta Sociedade de Crédito S.A.: Liquidação extrajudicial"})
+    cards = [untracked, _distress("banco_beta", "Banco Beta")]
+    text = ("A Delta Sociedade de Crédito S.A. está em liquidação extrajudicial "
+            "[distress:banco_beta:liquidacao] [distress:cnpj:00000001:liquidacao].")
+    out = aa.drop_unsupported_citations(text, cards)
+    assert "[distress:cnpj:00000001:liquidacao]" in out and "[distress:banco_beta:liquidacao]" not in out
+
+
+def test_sentence_naming_no_institution_keeps_the_word_overlap_rule():
+    cards = [_distress("banco_alfa", "Banco Alfa"), _distress("banco_beta", "Banco Beta")]
+    text = "Duas instituições estão em liquidação extrajudicial [distress:banco_beta:liquidacao]."
+    assert aa.drop_unsupported_citations(text, cards) == text

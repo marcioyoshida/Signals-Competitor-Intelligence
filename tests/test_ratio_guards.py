@@ -149,7 +149,8 @@ def test_panels_say_nd_with_the_reason(page):
     assert "ROA n/d (fora da faixa)" in fin
     sol = page.evaluate("""() => rowsSolvency([{entity: "sumup", label: "SumUp", band: "adequada",
         indice_basileia: 30, npl_total: null, npl_guarded: {npl_total: "base_pequena"}}])""")
-    assert "NPL n/d (base pequena)" in sol
+    assert "inadimpl. n/d (base pequena)" in sol   # d689475: no acronyms in the UI
     ok = page.evaluate("""() => rowsSolvency([{entity: "itau", label: "Itaú", band: "adequada",
         indice_basileia: 15, npl_total: 1.98, npl_pf: 2.4, npl_pj: null, npl_band: "baixa"}])""")
-    assert "NPL 1.98%" in ok and "undefined" not in ok and "PJ null" not in ok
+    assert "inadimpl. 2%" in ok and "PF 2,4%" in ok   # pt-BR, one decimal (d689475)
+    assert "undefined" not in ok and "PJ null" not in ok
