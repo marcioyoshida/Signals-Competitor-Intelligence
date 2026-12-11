@@ -138,7 +138,8 @@ def test_pricing_page_combos_match_python():
         r'data-combo="([^"]+)" data-price="(\d+)" data-modules="([^"]+)"', html)}
     assert found == {cid: (c["modules"], c["price_brl"]) for cid, c in tc.COMBOS.items()}
     for cid in tc.COMBOS:
-        assert f'href="/exec?assinar=combo:{cid}"' in html
+        # #398: no public self-serve — each combo asks for access by e-mail, naming the combo
+        assert f"solicitar%20combo%20{cid}" in html and f"assinar=combo:{cid}" not in html
         save = tc.combo_list_price(cid) - tc.COMBOS[cid]["price_brl"]
         assert f"economize R$ {save:,}/mês".replace(",", ".") in html
 

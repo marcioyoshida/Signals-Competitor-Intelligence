@@ -42,50 +42,20 @@ def test_rejects_already_provisioned_identity():
     assert r["statusCode"] == 409
 
 
-def test_rejects_identity_with_no_email():
-    ev = _ev({"sub": "u"}, {"industries": ["crypto"]})
+@pytest.mark.parametrize("body", [None, {"industries": ["betting"]}, {"industries": ["nope"]}, {}])
+def test_public_self_registration_is_withdrawn(monkeypatch, body):
+    """#398 (owner 2026-12-11): no public self-serve. Without an invite every caller gets 403 and
+    no tenant is ever created, whatever industries it asks for."""
+    from src.dashboard import tenant_config as tc
+
+    def _boom(*a, **k):
+        raise AssertionError("self_register_entry_tenant must not be reachable")
+
+    monkeypatch.setattr(tc, "self_register_entry_tenant", _boom)
+    ev = _ev({"sub": "u", "email": "ops@example.com", "identities": "[{\"providerName\":\"Google\"}]"}, body)
     r = self_register.lambda_handler(ev, None)
-    assert r["statusCode"] == 400
-
-
-def test_creates_entry_tenant_for_unprovisioned_google_identity(monkeypatch):
-    import src.dashboard.tenant_config as tc
-
-    calls = {}
-
-    def _fake(email, industries, **kw):
-        calls["email"], calls["industries"] = email, industries
-        return {"tenant_id": "entry-ops-ab12", "tier": "entry", "modules": ["crypto"], "plane": "portal"}
-
-    monkeypatch.setattr(tc, "self_register_entry_tenant", _fake)
-    ev = _ev({"sub": "u", "email": "ops@example.com", "identities": "[{\"providerName\":\"Google\"}]"}, {"industries": ["crypto"]})
-    r = self_register.lambda_handler(ev, None)
-    assert r["statusCode"] == 200
-    body = json.loads(r["body"])
-    assert body["tenant_id"] == "entry-ops-ab12"
-    assert calls["email"] == "ops@example.com"
-    assert calls["industries"] == ["crypto"]
-
-
-def test_rejects_bad_industry_choice(monkeypatch):
-    import src.dashboard.tenant_config as tc
-
-    def _fake(email, industries, **kw):
-        raise ValueError("pick at least one entry-tier industry: []")
-
-    monkeypatch.setattr(tc, "self_register_entry_tenant", _fake)
-    ev = _ev({"sub": "u", "email": "ops@example.com", "identities": "[{\"providerName\":\"Google\"}]"}, {"industries": ["banking"]})
-    r = self_register.lambda_handler(ev, None)
-    assert r["statusCode"] == 400
-    assert "choices" in json.loads(r["body"])
-
-
-def test_missing_body_is_handled_not_a_crash():
-    ev = _ev({"sub": "u", "email": "ops@example.com", "identities": "[{\"providerName\":\"Google\"}]"})  # no body key at all
-    r = self_register.lambda_handler(ev, None)
-    # industries defaults to [] -> self_register_entry_tenant's own "pick at least
-    # one" ValueError fires before any DynamoDB call, so this needs no mocking.
-    assert r["statusCode"] == 400
+    assert r["statusCode"] == 403
+    assert json.loads(r["body"])["reason"] == "self-serve-withdrawn"
 
 
 def test_password_account_cannot_self_register_an_email():

@@ -776,8 +776,8 @@
   // same duplication convention infra/app.py's _INDUSTRY_GROUPS already uses).
   const ENTRY_INDUSTRIES = ["agri-funds", "betting", "consorcio", "crypto", "real-estate-funds"];
 
-  // Lazy Entry-tier self-registration (see docs/google-oauth-runbook.md) and #249 invite
-  // redemption: the user-initiated writes that turn an authenticated-but-unprovisioned
+  // #249 invite redemption (public Entry self-registration was withdrawn, #398 2026-12-11): the
+  // user-initiated write that turns an authenticated-but-unprovisioned
   // Google/Apple login into a tenant member. After either succeeds the CURRENT id token still has
   // no custom:tenant claim (lambda_pretoken.py resolves it at the NEXT token issuance), so trade
   // the session cookie for a fresh token (/api/session/refresh re-runs the trigger) and reload.
@@ -807,10 +807,6 @@
   function idpName(claims) {
     try { return String((JSON.parse(claims.identities || "[]")[0] || {}).providerName || ""); }
     catch (e) { return String(((claims.identities || [])[0] || {}).providerName || ""); }
-  }
-  async function completeRegistration(industries) {
-    await postRegister({ industries });
-    await reissueToken();
   }
   async function redeemInvite(code) {
     await postRegister({ invite: code });
@@ -901,7 +897,7 @@
         })).join(" ");
         return `<div class="empty gate"><div class="em-ico" aria-hidden="true">${ICO("◐")}</div>
           <div class="em-t">${ended ? "Seu teste grátis terminou" : "Sua assinatura não está ativa"}</div>
-          <div class="em-d">${ended ? "Os 14 dias de teste acabaram." : "O pagamento da assinatura foi encerrado."}
+          <div class="em-d">${ended ? "O período de teste acabou." : "O pagamento da assinatura foi encerrado."}
             ${APP ? PLAN_NOTE : `Assine para voltar a ver ${esc(ctxLabel)}.`} Nada do seu histórico foi apagado.</div>
           ${APP ? "" : `<div style="margin-top:var(--s3)">${ctas}</div>
           <div class="em-d" style="margin-top:var(--s2)"><a href="/pricing.html">Ver planos</a></div>`}</div>`;
@@ -931,16 +927,10 @@
                 <div id="__invErr" class="badge badge--crit" role="alert" style="display:none"></div>
                 <button type="submit" class="btn btn--primary">Entrar na organização</button>
               </form></li>
-            <li class="join__step"><div class="join__h">Criar uma conta individual nova</div>
-              <div class="em-d">Só se você <b>não</b> faz parte de uma organização que já usa o Onça: uma conta
-                separada, só sua, com teste grátis de 14 dias no plano Entry${APP ? "" : " (R$ 490/mês depois do teste, um setor)"}.
-                Não pedimos cartão agora.</div>
-              <form id="__regForm" class="join__reg">
-                ${ENTRY_INDUSTRIES.map((s) => `<label class="cvsub" style="display:block;margin:6px 0">
-                  <input type="radio" name="ind" value="${esc(s)}"> ${esc(indLabel(s))}</label>`).join("")}
-                <div id="__regErr" class="badge badge--crit" style="display:none;margin-top:var(--s2)"></div>
-                <button type="submit" class="btn" style="margin-top:var(--s3)">Criar conta individual</button>
-              </form></li>
+            <li class="join__step"><div class="join__h">Ainda não usa o Onça?</div>
+              <div class="em-d">O Onça não tem cadastro público: cada acesso é liberado pela nossa equipe depois de
+                uma conversa.</div>
+              <a class="btn" href="mailto:contato@onssa.org?subject=${encodeURIComponent("Solicitar acesso ao Onça")}">Solicitar acesso</a></li>
           </ol></div>`;
       }
       // 403 "no entitlement": signed in, but the account maps to no sector at all. Say WHO is signed
@@ -964,20 +954,6 @@
     if (b) b.onclick = login;
     const lo = el.querySelector("#__gateLogout");
     if (lo) lo.onclick = logout;
-    const f = el.querySelector("#__regForm");
-    if (f) f.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const picked = Array.from(f.querySelectorAll('input[name="ind"]:checked')).map((i) => i.value);
-      const err = f.querySelector("#__regErr");
-      const btn = f.querySelector('button[type="submit"]');
-      if (picked.length !== 1) { err.textContent = "Escolha um setor."; err.style.display = ""; return; }
-      err.style.display = "none"; btn.disabled = true; btn.textContent = "Ativando…";
-      try { await completeRegistration(picked); }
-      catch (ex) {
-        err.textContent = ex.message || "Falha ao registrar.";
-        err.style.display = ""; btn.disabled = false; btn.textContent = "Criar conta individual";
-      }
-    });
     const inv = el.querySelector("#__invForm");
     if (inv) inv.addEventListener("submit", async (e) => {
       e.preventDefault();

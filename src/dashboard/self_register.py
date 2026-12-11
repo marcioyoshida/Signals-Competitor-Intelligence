@@ -1,4 +1,11 @@
-"""POST /api/register — lazy Entry-tier self-registration for a first-time Google
+"""POST /api/register — #249 invite redemption for an authenticated-but-unprovisioned
+Google/Apple login.
+
+#398 (owner, 2026-12-11): public self-serve is WITHDRAWN — every tenant is provisioned by the
+Onça team or joined by an operator-issued invite. A request without an invite gets 403 and the
+contact address; `tenant_config.self_register_entry_tenant` is no longer reachable from here.
+
+History: this endpoint used to do lazy Entry-tier self-registration for a first-time Google
 login (see docs/google-oauth-runbook.md). A Google login that resolves to no
 existing `tenant_config.map_federated_email` mapping gets no `custom:tenant` claim
 (lambda_pretoken.py's fail-closed-by-omission) and hits the dashboard's honest
@@ -30,8 +37,6 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         return _resp(401, {"error": "unauthorized"})
     if identity.tenant:
         return _resp(409, {"error": "already provisioned", "tenant": identity.tenant})
-    from src.dashboard.auth import _claims
-
     try:
         body = json.loads(event.get("body") or "{}")
     except (json.JSONDecodeError, TypeError):
@@ -40,26 +45,9 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         body = {}
     if "invite" in body:
         return _redeem(event, identity, body.get("invite"))
-    if not identity.email:
-        return _resp(400, {"error": "no email on this identity — cannot self-register"})
-    # #262: self-registration maps an EMAIL to the new tenant, so only a provider-asserted
-    # address may claim one — never a password account, never a self-changed (unverified) email.
-    claims = _claims(event) or {}
-    if not claims.get("identities") or str(claims.get("email_verified", "")).lower() == "false":
-        return _resp(403, {"error": "self-registration needs a Google or Apple sign-in"})
-
-    from src.dashboard.tenant_config import ENTRY_INDUSTRIES, _federated_table, self_register_entry_tenant
-
-    # #249: already linked by an invite (this token predates it) — never a second, separate tenant
-    if _federated_table().get_item(Key={"email": "sub#" + identity.sub}).get("Item"):
-        return _resp(409, {"error": "already provisioned"})
-
-    industries = body.get("industries")
-    try:
-        cfg = self_register_entry_tenant(identity.email, industries or [])
-    except ValueError as exc:
-        return _resp(400, {"error": str(exc), "choices": list(ENTRY_INDUSTRIES)})
-    return _resp(200, cfg)
+    # #398: no public self-registration — an invite (above) is the only self-service way in.
+    return _resp(403, {"error": "O Onça não tem cadastro público. Para solicitar acesso, escreva para "
+                                "contato@onssa.org.", "reason": "self-serve-withdrawn"})
 
 
 # #249: the same "authenticated, no tenant" caller may instead hold an operator-issued invite code.

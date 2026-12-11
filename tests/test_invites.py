@@ -238,7 +238,8 @@ def test_self_registration_refuses_an_invite_linked_identity(monkeypatch):
     called = []
     monkeypatch.setattr(tenant_config, "self_register_entry_tenant", lambda *a, **k: called.append(1))
     r = self_register.lambda_handler(_reg_event({"industries": ["betting"]}), None)
-    assert r["statusCode"] == 409 and not called
+    # #398: public self-registration is withdrawn — refused for everyone, linked or not
+    assert r["statusCode"] == 403 and not called
 
 
 # ---- the operator act ---------------------------------------------------------------------------
@@ -283,14 +284,14 @@ def test_invites_and_counters_are_not_counted_as_tenant_users():
 CTX = (ROOT / "src/dashboard/site/v2/context.js").read_text(encoding="utf-8")
 
 
-def test_gate_orders_company_email_then_invite_then_new_individual_account():
+def test_gate_orders_company_email_then_invite_then_request_access():
+    """#398: no public self-serve — the third step asks for access instead of creating an account."""
     gate = CTX.split("if (isFederated()) {", 1)[1].split("\n      }\n", 1)[0]
     i1 = gate.index("Entre com o e-mail cadastrado pela sua empresa")
     i2 = gate.index("Tenho um código de convite")
-    i3 = gate.index("Criar uma conta individual nova")
+    i3 = gate.index("Solicitar acesso")
     assert i1 < i2 < i3
-    assert "checked" not in gate.split("__regForm", 1)[1]                 # nothing pre-selected
-    assert 'class="btn" style="margin-top:var(--s3)">Criar conta individual' in gate   # not the primary button
+    assert "__regForm" not in CTX and "Criar conta individual" not in CTX
     assert "Compartilhar meu e-mail" in gate and "privaterelay" in gate
 
 
