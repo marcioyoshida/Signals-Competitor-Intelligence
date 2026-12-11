@@ -14,9 +14,12 @@ distress carries the #33 counterparty mis-attribution risk and stays off the boa
 """
 from __future__ import annotations
 
+import re
+
 from itertools import zip_longest
 from typing import Any
 
+from src.synth.regulatory import _INDUSTRY_PT
 from src.synth.fmt_br import num, pct, pp, signed, signed_pct
 from src.synth.text_pt import pt_count
 
@@ -840,6 +843,14 @@ def _reg_row(c: dict[str, Any]) -> dict[str, Any]:
             "change": cr.get("change"), "impact": cr.get("impact")}
 
 
+def _change_cell(ch: dict[str, Any]) -> dict[str, Any]:
+    """One enumerated change for the diff panel: the verb, the instrument(s) it hits, the articles."""
+    targets = [t.get("label") or t.get("instrument") for t in (ch.get("targets") or []) if isinstance(t, dict)]
+    return {"verb": ch.get("verb") or ch.get("relation") or "",
+            "target": " e ".join(t for t in targets if t),
+            "articles": [a for a in (ch.get("articles") or []) if a][:4]}
+
+
 def _change_diff_rows(feed: dict[str, Any], reg_cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """SURF-10: the compliance change-diff — reg cards with ENUMERATED article-level changes
     (reg_change/reg_diff) + the obligation deadline, for the CCO. Distinct from the CRO's
@@ -852,9 +863,13 @@ def _change_diff_rows(feed: dict[str, Any], reg_cards: list[dict[str, Any]]) -> 
         cr = c.get("change_record") or {}
         rows.append({
             "id": c.get("id"), "domain": c.get("domain") or c.get("subject_label"),
+            "instrument": c.get("instrument_label")
+                          or (c.get("subject_label") or "").removeprefix("Regulatório · ") or None,
             "title": cr.get("change") or _clip(c.get("narrative"), 200),
             "n_changes": c.get("n_changes") or len(changes),
-            "changes": [{"art": ch.get("art"), "verb": ch.get("verb")} for ch in changes[:8]],
+            # #402: reg_change.parse_changes emits verb/targets/articles; there was never an
+            # "art" key, so every row rendered "? altera".
+            "changes": [_change_cell(ch) for ch in changes[:8]],
             "deadline": c.get("deadline"), "days_to_deadline": c.get("days_to_deadline"),
             "difficulty_band": (cr.get("difficulty") or {}).get("band"),
             "industries": c.get("affected_industries") or [],
@@ -1042,6 +1057,20 @@ def _floors(slug: str | None, sectors: list[dict[str, str]]) -> bool:
     return slug not in (ALL, None) or len(sectors) <= 1
 
 
+# #408/#412: a BCB comunicado or Ato do Presidente decreeing ONE institution's resolution regime
+# is clustered as a sector "ato normativo" whose `entities` is the whole sector (302 fintechs).
+# It is not a sector-wide rule: the flow's enforcement/distress lanes already carry it, and the
+# panels must not claim the sector is affected.
+_SINGLE_INSTITUTION_ACT = re.compile(
+    r"liquida[çc][ãa]o extrajudicial|interven[çc][ãa]o|regime de administra[çc][ãa]o especial|"
+    r"\bRAET\b|cancelamento da autoriza[çc][ãa]o|cassa[çc][ãa]o", re.I)
+
+
+def _single_institution_act(e: dict[str, Any]) -> bool:
+    return (e.get("change_type") == "act"
+            and bool(_SINGLE_INSTITUTION_ACT.search(f"{e.get('title') or ''} {e.get('summary') or ''}")))
+
+
 def _sector_event_row(e: dict[str, Any], labels: dict[str, str] | None = None) -> dict[str, Any]:
     srcs = []
     for s in (e.get("sources") or [])[:6]:
@@ -1056,7 +1085,9 @@ def _sector_event_row(e: dict[str, Any], labels: dict[str, str] | None = None) -
             "severity": e.get("severity"), "confidence": e.get("confidence"),
             "change_type": e.get("change_type"), "change_label": e.get("change_label"),
             "n_outlets": e.get("n_outlets") or 0, "n_official": e.get("n_official") or 0,
-            "n_affected": e.get("n_affected") or len(e.get("entities") or []),
+            "n_affected": (None if _single_institution_act(e)
+                           else e.get("n_affected") or len(e.get("entities") or [])),
+            "single_institution": _single_institution_act(e),
             "sources": srcs}
 
 
@@ -1164,7 +1195,7 @@ def build_cro(feed: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
         label = {x["slug"]: x["label"] for x in ctx["sectors"]}.get(ev.get("industry")) or ev.get("industry")
         recs.append(_rec("imediato",
                          f"Evento setorial ({_SECTOR_SEV_PT.get(ev.get('severity'), ev.get('severity'))}) — {ev.get('change_label') or 'mudança regulatória'} "
-                         f"no setor {label}: {str(ev.get('title') or '')[:110]}",
+                         f"no setor {label}: {_clip(ev.get('title'), 110)}",
                          "open_watch", officer="cro", evidence_id=ev.get("id"),
                          industries=[ev.get("industry")]))
     if impact:
@@ -1182,7 +1213,7 @@ def build_cro(feed: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
     if fresh:
         g = fresh[0]
         recs.append(_rec("30d", f"Padrão internacional recente — {g.get('body_label')}: "
-                         f"{str(g.get('title') or '')[:100]} → antecipar {', '.join(g.get('implementers') or [])}",
+                         f"{_clip(g.get('title'), 100)} → antecipar {', '.join(g.get('implementers') or [])}",
                          "open_watch", officer="cro", evidence_id=g.get("id"),
                          industries=g.get("industries") or []))
     return {"by_industry": _by_industry(ctx["sectors"], agg), "panels": {
@@ -1595,7 +1626,7 @@ def _sector_profile(feed: dict[str, Any], meta: dict[str, Any], cards_by: dict[s
     maturity = round(100 * (0.30 * tracked_norm + 0.30 * vol_norm + 0.20 * fresh_norm + 0.20 * prov_score / 100))
 
     return {
-        "slug": slug, "label": meta.get("display_name") or slug, "tier": meta.get("tier"),
+        "slug": slug, "label": _INDUSTRY_PT.get(slug) or meta.get("display_name") or slug, "tier": meta.get("tier"),  # #411: PT label, like the e-mail options
         "industries": [slug],
         "covered": bool(meta.get("covered")), "coverage_gap": bool(meta.get("coverage_gap")),
         "low_volume": bool(meta.get("low_volume")),
@@ -1616,10 +1647,29 @@ def _ifdata_market_labeled(feed: dict[str, Any]) -> dict[str, Any]:
     m = dict(feed.get("ifdata_market") or {})
     if not m:
         return {}
-    ea = feed.get("entity_attrs") or {}
-    m["top"] = [{**t, "label": (ea.get(t.get("entity")) or {}).get("label") or t.get("entity")}
-                for t in (m.get("top") or [])]
+    labels = _labels(feed)
+    top, seen = [], set()
+    for t in m.get("top") or []:
+        # #410: one conglomerate figure mapped to several ids (bank, broker arm, unit ticker)
+        # listed the same share three times — keep the first id per reported value.
+        key = (t.get("value"), t.get("share_pct"))
+        if t.get("value") is not None and key in seen:
+            continue
+        seen.add(key)
+        top.append({**t, "label": _display_name(labels.get(t.get("entity")) or t.get("entity"))})
+    m["top"] = top
     return m
+
+
+def _display_name(label: Any) -> str:
+    """#410: a registry id standing in for a name ("banco_pan", "itau-corretora") reads as a
+    name: separators to spaces, words capitalised. Real labels (with capitals) pass through."""
+    t = str(label or "")
+    if not t or t != t.lower():
+        return t
+    # a word with no vowel ("xp", "btg", "bb") is an acronym
+    return " ".join(w.upper() if not re.search(r"[aeiou]", w) else w.capitalize()
+                    for w in re.split(r"[-_\s]+", t) if w)
 
 
 def _product_radar(feed: dict[str, Any]) -> dict[str, Any]:
@@ -1735,7 +1785,10 @@ def build_cpo(feed: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
         [{"slug": s, "label": (by_slug.get(s) or {}).get("label", s),
           "tracked": c["tracked"], "with_soundness": c["with_soundness"],
           "with_pilar3": c["with_pilar3"], "coverage_pct": _cov_pct(s),
-          "industries": [s]} for s, c in solv_cov.items() if c["with_soundness"] >= _PRUDENTIAL_MIN],
+          "industries": [s]} for s, c in solv_cov.items()
+         # #410: only the scope's own sectors — an entity's secondary industry ("acquiring" on a
+         # bank) is not a licensed sector and showed as a bare slug next to "2/2 setores".
+         if c["with_soundness"] >= _PRUDENTIAL_MIN and s in by_slug],
         key=lambda r: (r["coverage_pct"] if r["coverage_pct"] is not None else 999))
 
     def agg(slug):
@@ -1872,33 +1925,60 @@ def build_flow(feed: dict[str, Any], ctx: dict[str, Any]) -> list[dict[str, Any]
 
     # #177: an industry-level regulatory event (critical/high) → CRO; a critical one (a sector
     # shut down / banned) also hands off to CCO. Briefing restates the event's own fields.
-    for ev in [e for e in _sector_events(feed) if e.get("severity") in ("critical", "high")][:3]:
+    seen_acts: dict[str, dict[str, Any]] = {}
+    for ev in [e for e in _sector_events(feed) if e.get("severity") in ("critical", "high")
+               and not _single_institution_act(e)]:
+        # #408: one act clustered in two industries is one draft, with both industries.
+        act = str(ev.get("id") or "").split(":", 2)[-1]
+        if act and act in seen_acts:
+            seen_acts[act]["industries"].append(ev.get("industry"))
+            seen_acts[act]["evidence_ids"].append(ev.get("id"))
+            continue
+        if len(seen_acts) >= 3:
+            break
         n_src = len(ev.get("sources") or [])
         brief = (f"{ev.get('summary') or ev.get('title') or ''} · "
-                 f"{pt_count(ev.get('n_affected'), 'entidade do setor afetada', 'entidades do setor afetadas')} · "
+                 f"{pt_count(ev.get('n_affected'), 'entidade acompanhada no setor', 'entidades acompanhadas no setor')} · "
                  f"{pt_count(n_src, 'fonte', 'fontes')} "
                  f"({_SECTOR_CONF_PT.get(ev.get('confidence'), ev.get('confidence') or '—')}).")
         out.append(_traj("evento_setorial",
-                         f"Evento setorial — {ev.get('change_label') or 'mudança regulatória'} ({ev.get('industry')})",
+                         f"Evento setorial — {ev.get('change_label') or 'mudança regulatória'} "
+                         f"({_INDUSTRY_PT.get(ev.get('industry'), ev.get('industry'))})",
                          "cro", "crit" if ev.get("severity") == "critical" else "high", brief,
                          industries=[ev.get("industry")], evidence_ids=[ev.get("id")],
                          action="Avaliar exposição do setor e roteirizar resposta", action_ref="open_watch",
                          key=ev.get("id") or "", handoff="cco" if ev.get("severity") == "critical" else None))
+        if act:
+            seen_acts[act] = out[-1]
+
+    # #408: one institution = one draft. A resolution act (enforcement lane) for an entity that
+    # already has a distress draft folds its evidence into that draft; repeated acts for the same
+    # institution fold into the first.
+    by_subject: dict[str, dict[str, Any]] = {}
 
     # Confirmed insolvency on the roster → Risco (hand-off to Compliance for the flag).
     for d in _trusted_distress(feed):
         e = d.get("entity")
+        if e and e in by_subject:
+            by_subject[e]["evidence_ids"] += [x for x in (d.get("evidence") or [])[:2] if x]
+            continue
         out.append(_traj("distress", f"Sinal de insolvência — {labels.get(e, e)}", "risk", "crit",
                          f"Processo de {d.get('label') or 'insolvência'} (confirmado).",
                          industries=_industries_of(feed, e), evidence_ids=(d.get("evidence") or [])[:2],
                          action="Sinalizar para revisão de compliance", action_ref="flag_entity", key=e or "",
                          handoff="cco"))
+        if e:
+            by_subject[e] = out[-1]
 
     # #193: an OFFICIAL critical enforcement act → Risco for a resolution regime (liquidação /
     # intervenção / RAET / cassação), Compliance otherwise; Compliance gets the hand-off either way.
     for a in [x for x in _enforcement(feed)
               if x.get("severity") == "critical" and x.get("confidence") == "official"][:3]:
         who = labels.get(a.get("entity")) if a.get("entity") else (a.get("target") or "instituição")
+        subj = a.get("entity") or (a.get("target") or "").strip().lower()
+        if subj and subj in by_subject:
+            by_subject[subj]["evidence_ids"].append(a.get("id"))
+            continue
         brief = (f"{a.get('title') or ''} · {a.get('authority')} · "
                  f"{pt_count(len(a.get('sources') or []), 'fonte oficial', 'fontes oficiais')}, {a.get('date')}.")
         out.append(_traj("enforcement", f"Medida de supervisão — {a.get('kind_label')} ({who})",
@@ -1908,6 +1988,8 @@ def build_flow(feed: dict[str, Any], ctx: dict[str, Any]) -> list[dict[str, Any]
                          action_ref="flag_entity" if a.get("entity") else "open_watch",
                          key=a.get("id") or "",
                          handoff="cco" if a.get("kind") in RESOLUTION_KINDS else None))
+        if subj:
+            by_subject[subj] = out[-1]
 
     # High-severity integrity finding → CCO.
     for f in [x for x in ((feed.get("integrity") or {}).get("findings") or []) if x.get("severity") == "high"][:3]:
@@ -2016,7 +2098,7 @@ def build_executive(feed: dict[str, Any], *, decisions: list[dict[str, Any]] | N
     cards = _cards(feed)
     dates = list(feed.get("dates") or [])
     recent, prior = _recent_window(dates)
-    sectors = [{"slug": o.get("slug"), "label": o.get("display_name") or o.get("label") or o.get("slug")}
+    sectors = [{"slug": o.get("slug"), "label": _INDUSTRY_PT.get(o.get("slug")) or o.get("display_name") or o.get("label") or o.get("slug")}  # #411
                for o in (feed.get("industry_options") or []) if o.get("slug")]
     labels = _labels(feed)
     ctx = {"cards": cards, "dates": dates, "recent": recent, "prior": prior, "labels": labels,

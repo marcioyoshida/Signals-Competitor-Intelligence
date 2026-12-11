@@ -530,7 +530,10 @@ def test_axis_rows_and_change_diff():
                 {"id": "rel", "date": "2026-09-03", "entity": "itau", "relation": "co_mention",
                  "industries": ["banking"], "narrative": "co-menção"},
                 {"id": "reg1", "date": "2026-09-06", "kind": "regulatory_lifecycle", "domain": "Crédito",
-                 "n_changes": 2, "changes": [{"art": "1", "verb": "altera"}, {"art": "2", "verb": "revoga"}],
+                 "n_changes": 2, "changes": [{"relation": "amends", "verb": "altera", "articles": ["art. 5"],
+                              "targets": [{"instrument": "res-cmn-5304", "label": "Resolução CMN 5304"}]},
+                             {"relation": "revokes", "verb": "revoga", "articles": ["art. 7"], "targets": []}],
+                 "instrument_label": "Resolução CMN 5345",
                  "days_to_deadline": 20, "affected_industries": ["banking"], "narrative": "norma"},
             ]}
     ex = executive.build_executive(feed)
@@ -539,6 +542,9 @@ def test_axis_rows_and_change_diff():
     assert ex["cso"]["panels"]["relational"][0]["relation"] == "co_mention"
     cd = ex["cro"]["panels"]["change_diff"]
     assert cd[0]["n_changes"] == 2 and cd[0]["changes"][1]["verb"] == "revoga"
+    # #402: the cell names what changed — parse_changes has no "art" key.
+    assert cd[0]["changes"][0] == {"verb": "altera", "target": "Resolução CMN 5304", "articles": ["art. 5"]}
+    assert cd[0]["instrument"] == "Resolução CMN 5345"
     assert cd[0]["days_to_deadline"] == 20
 
 
@@ -928,3 +934,30 @@ def test_cro_slope_reads_the_quarterly_ifdata_pdd_and_respects_the_break():
     assert sv["xp"]["slope_warning"] is False and sv["xp"]["pdd_break"] is True
     rec = next(r["text"] for r in cro["panels"]["recommendations"] if "Deterioração de crédito" in r["text"])
     assert "Banco do Brasil" in rec and "no trimestre" in rec and "ao mês" in rec
+
+
+def test_flow_one_draft_per_institution_and_per_act():
+    """#408/#412: a single-institution resolution act is not a sector event; a distress signal
+    and the resolution act for the same institution are one draft; one act clustered in two
+    industries is one draft."""
+    feed = {"as_of": "2026-12-05", "cards": [], "entity_attrs": {"x-pay": {"label": "X Pay", "industries": ["fintech"]}},
+            "sector_events": [
+                {"id": "sector_event:fintech:bcb-comunicado-1", "industry": "fintech", "severity": "critical",
+                 "change_type": "act", "title": "Comunicado nº 1",
+                 "summary": "Comunica a decretação da liquidação extrajudicial da X Pay", "entities": ["a"] * 302},
+                {"id": "sector_event:banking:cvm-oficio-9", "industry": "banking", "severity": "high",
+                 "change_type": "act", "title": "Ofício 9", "summary": "Orienta os intermediários", "entities": ["a"]},
+                {"id": "sector_event:investment-banking:cvm-oficio-9", "industry": "investment-banking",
+                 "severity": "high", "change_type": "act", "title": "Ofício 9", "summary": "Orienta os intermediários"}],
+            "distress": [{"entity": "x-pay", "confidence": "regulatory", "label": "liquidação extrajudicial",
+                          "evidence": ["bcb-regime:1"]}],
+            "enforcement": [{"id": "enf:liq:1", "entity": "x-pay", "severity": "critical", "confidence": "official",
+                             "kind": "liquidacao", "kind_label": "liquidação extrajudicial", "authority": "BCB"}]}
+    flow = executive.build_executive(feed)["flow"]
+    sector = [t for t in flow if t["trigger"] == "evento_setorial"]
+    assert len(sector) == 1 and sorted(sector[0]["industries"]) == ["banking", "investment-banking"]
+    assert "(Bancos)" in sector[0]["title"]
+    inst = [t for t in flow if t["trigger"] in ("distress", "enforcement")]
+    assert len(inst) == 1 and "enf:liq:1" in inst[0]["evidence_ids"]
+    row = executive._sector_event_row(feed["sector_events"][0])
+    assert row["single_institution"] and row["n_affected"] is None

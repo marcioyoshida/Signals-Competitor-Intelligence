@@ -881,7 +881,9 @@
         <div class="em-t">Entre para ver ${esc(ctxLabel)}</div>
         <div class="em-d">Use o e-mail corporativo cadastrado pela sua empresa, ou sua conta Apple ou Google.
           Você verá só os setores licenciados para a sua conta.</div>
-        <div style="margin-top:var(--s3)"><button class="btn btn--primary" id="__gateLogin">Entrar</button></div></div>`;
+        <div style="margin-top:var(--s3)"><button class="btn btn--primary" id="__gateLogin">Entrar</button></div>
+        <div class="em-d" style="margin-top:var(--s3)">Ainda não tem conta? <a href="/pricing.html">Ver planos</a> ·
+          <a href="/sample/">Ver exemplo</a> · <a href="/docs/">Como funciona</a> · <a href="/">Início</a></div></div>`;
     }
     if (kind === "noAccess") {
       const bill = (res && res.billing) || null;

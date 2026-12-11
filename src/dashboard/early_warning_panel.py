@@ -36,6 +36,10 @@ DRIVER_PT = {
     "Basileia ratio": "índice de Basileia",
 }
 _CHANGE_PT = {"1-year": "variação em 1 ano", "1-quarter": "variação no trimestre"}
+# #404: the balance-sheet line names behind ew_serve.GROWTH_LINES, in Portuguese.
+_LINE_PT = {"assets": "ativo total", "credit": "carteira de crédito", "deposits": "depósitos",
+            "equity": "patrimônio líquido"}
+_MONTHS_PT = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
 TITLE = "Alerta antecipado: faixa estatística de risco"
 WORDING = ("Faixa estatística calculada por modelo a partir de dados públicos do Banco Central "
            "(COSIF e IF.data). Ordena as instituições pela probabilidade modelada de entrar em "
@@ -65,8 +69,17 @@ def driver_pt(name: str) -> str:
         return DRIVER_PT[name]
     for en, pt in _CHANGE_PT.items():
         if name.startswith(en + " change in "):
-            return f"{pt}: {name.split(' change in ', 1)[1]}"
+            line = name.split(" change in ", 1)[1]
+            return f"{pt}: {_LINE_PT.get(line, line)}"
     return name
+
+
+def month_label(base_month: Any) -> str | None:
+    """202606 -> "jun/2026" (#404: the raw YYYYMM code read as a typo)."""
+    s = str(base_month or "")
+    if len(s) == 6 and s.isdigit() and 1 <= int(s[4:]) <= 12:
+        return f"{_MONTHS_PT[int(s[4:]) - 1]}/{s[:4]}"
+    return None
 
 
 def _ci(m: dict[str, Any], key: str) -> list[float] | None:
@@ -107,7 +120,8 @@ def panel(doc: dict[str, Any] | None, scoped: dict[str, Any]) -> dict[str, Any] 
     ev = doc.get("evaluation") or {}
     return {
         "title": TITLE, "wording": WORDING, "model_note": doc.get("note"),
-        "base_month": doc.get("base_month"), "horizon_months": doc.get("horizon_months"),
+        "base_month": doc.get("base_month"), "base_month_label": month_label(doc.get("base_month")),
+        "horizon_months": doc.get("horizon_months"),
         "model_version": doc.get("model_version"), "feature_version": doc.get("feature_version"),
         "generated_at": doc.get("generated_at"), "scored_institutions": doc.get("scored_institutions"),
         "bands": {"elevated": "5% mais altos entre todas as instituições pontuadas no mês-base",

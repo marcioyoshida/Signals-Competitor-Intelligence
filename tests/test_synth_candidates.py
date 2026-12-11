@@ -524,7 +524,7 @@ def test_fiagro_pl_move_yields_solo_funds_alert():
 
     txt = _describe_signal({**d["fiagro_moves"]["items"][0], "_lens": "funds"})
     assert "SANTO REIS" in txt
-    assert "102.8" in txt
+    assert "102,80%" in txt  # pt-BR decimal (#405)
     assert txt.startswith("Patrimônio de fundo")
 
 
@@ -548,7 +548,7 @@ def test_fiagro_cotista_move_narrative_does_not_mix_up_pl():
     }
     txt = _describe_signal(sig)
     assert txt.startswith("Base de cotistas FIAGRO")
-    assert "ECOAGRO DATAGRO" in txt and "33.6" in txt
+    assert "ECOAGRO DATAGRO" in txt and "33,60%" in txt  # pt-BR decimal (#405)
     assert "PL=" not in txt
 
 

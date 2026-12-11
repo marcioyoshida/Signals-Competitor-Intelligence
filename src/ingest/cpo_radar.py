@@ -995,8 +995,9 @@ def detect_alerts(subject: dict[str, Any], reviews: list[dict[str, Any]], *, eva
                         sorted(bad, key=lambda r: r.get("rating") or 5)[:3]],
             "app": {k: (app or {}).get(k) for k in ("version", "version_date")},
             "url": STORE_URL.format(app=app_id) if app_id else None,
-            "sources": ([{"url": STORE_URL.format(app=app_id), "title": "App Store (avaliações)"},
-                         {"url": RSS_URL.format(page=1, app=app_id), "title": "RSS de avaliações"}]
+            # #410: the store page only — the raw review-RSS JSON is an ingest endpoint, not a
+            # page a reader can open.
+            "sources": ([{"url": STORE_URL.format(app=app_id), "title": "App Store (avaliações)"}]
                         if app_id else []),
             "n_sources": len(bad),
         })

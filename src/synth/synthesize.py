@@ -4,7 +4,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
-from src.synth import bedrock_llm, citations, narrative_guards
+from src.synth import bedrock_llm, citations, fmt_br, narrative_guards
 from src.synth.entities import known_parents
 
 # Brazil runs UTC-3 year-round (no DST since 2019). The pipeline fires a few
@@ -222,6 +222,17 @@ def _build_prompt(candidate: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _pct_br(v: Any) -> str:
+    """A ``pct_change`` (already in percent units) as pt-BR display text: 75.62 → "75,62%" (#405 —
+    the raw float reached the briefing as "variação percentual de 106.52" and the Ask answer
+    copied it). A non-numeric value passes through unchanged."""
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return str(v)
+    return fmt_br.pct(x, 2)
+
+
 def _one_line(src: dict[str, Any]) -> str:
     for key in (
         "subject",
@@ -238,7 +249,7 @@ def _one_line(src: dict[str, Any]) -> str:
         if src.get(key):
             extra = ""
             if src.get("pct_change") is not None:
-                extra = f" pct_change={src.get('pct_change')}"
+                extra = f" pct_change={_pct_br(src.get('pct_change'))}"
             if src.get("pl") is not None:
                 extra += f" pl={src.get('pl')}"
             return f"{src[key]}{extra}"[:220]
@@ -351,7 +362,7 @@ def _describe_signal(sig: dict[str, Any], prefix: str = "") -> str:
     # dedicated lens) and must not be described with the wrong metric's %.
     if sig.get("event") == "cotista_move":
         pct = sig.get("pct_change")
-        pct_s = f" variação={pct}%" if pct is not None else ""
+        pct_s = f" variação={_pct_br(pct)}" if pct is not None else ""
         return (
             f"{head}Base de cotistas FIAGRO{alert}: {sig.get('fund_name') or sig.get('cnpj')} "
             f"cotistas={sig.get('cotistas')}{pct_s} (admin. {sig.get('admin') or 'n/d'}). {url}"
@@ -364,7 +375,7 @@ def _describe_signal(sig: dict[str, Any], prefix: str = "") -> str:
         ).strip()
     if lens == "inf_diario" or sig.get("pl") is not None and sig.get("fund_name"):
         pct = sig.get("pct_change")
-        pct_s = f" variação={pct}%" if pct is not None else ""
+        pct_s = f" variação={_pct_br(pct)}" if pct is not None else ""
         return (
             f"{head}Patrimônio de fundo{alert}: {sig.get('fund_name') or sig.get('cnpj')} "
             f"PL={sig.get('pl')}{pct_s} (admin. {sig.get('admin') or 'n/d'}). {url}"
@@ -372,13 +383,13 @@ def _describe_signal(sig: dict[str, Any], prefix: str = "") -> str:
     if lens == "pix" or (sig.get("ispb") and sig.get("tx_value") is not None):
         return (
             f"{head}Movimentação Pix{alert}: {sig.get('institution') or sig.get('ispb')} "
-            f"valor={sig.get('tx_value')} variação={sig.get('pct_change')}. {url}"
+            f"valor={sig.get('tx_value')} variação={_pct_br(sig.get('pct_change'))}. {url}"
         ).strip()
     if lens == "juros" or sig.get("rate_year") is not None:
         return (
             f"{head}Juros{alert}: {sig.get('institution') or sig.get('cnpj8')} "
             f"{sig.get('modality') or ''} taxa_ano={sig.get('rate_year')} "
-            f"variação={sig.get('pct_change')}. {url}"
+            f"variação={_pct_br(sig.get('pct_change'))}. {url}"
         ).strip()
     if lens == "entrants" or sig.get("entity_type"):
         name = sig.get("name") or sig.get("cnpj") or "entidade"

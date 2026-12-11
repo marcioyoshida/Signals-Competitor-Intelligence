@@ -31,7 +31,7 @@ import json
 import os
 import re
 import unicodedata
-from urllib.parse import unquote_plus
+from urllib.parse import unquote_plus, urlparse
 from typing import Any, Callable
 
 from src.dashboard.topics import question_topics
@@ -212,6 +212,11 @@ def _compact_card(card: dict[str, Any]) -> dict[str, Any]:
         "date": card.get("date"),
         "entity": card.get("entity"),
         "entity_label": card.get("entity_label") or card.get("subject_label"),
+        # #405: the card's own headline ("Regulatório · Resolução BCB 265", "Tema · …") — the
+        # citation chip's title; entity_label alone is the generic "Sinal de mercado" for every
+        # entity-less card, so five chips could not be told apart.
+        "subject_label": card.get("subject_label"),
+        "kind": card.get("kind"),
         "entities": card.get("entities") or [],
         "lenses": card.get("lenses") or [],
         "is_alert": bool(card.get("is_alert")),
@@ -288,6 +293,89 @@ def _is_distress_card(card: dict[str, Any]) -> bool:
     return "distress" in {_fold(x) for x in (card.get("lenses") or [])}
 
 
+# #405 "Quais foram os principais sinais regulatórios desta semana?" — a REGULATORY digest: the
+# window's regulatory acts, not whatever card prose shares a word. Live 12-10 the topical ranker
+# matched "sinais" in the thematic/ecosystem boilerplate ("os sinais citados são a evidência") and
+# filled all 12 slots with fund/rate cards, while the week's BCB/CVM acts never reached the model.
+_REG_INTENT_RE = re.compile(r"\bregula\w*|\bnormativ\w*|\bnormas?\b|\bresolucoes\b")
+_RECENCY_RE = re.compile(r"\b(?:semana\w*|hoje|ontem|mes|recentes?|recentemente|ultim[oa]s?|"
+                         r"dias|novidades?|nov[oa]s)\b")
+# words that make up the "regulatory digest" question itself, never its subject
+_REG_DIGEST_GENERIC = _DIGEST_CUES | _DIGEST_FILLER | {
+    "principais", "principal", "sinais", "sinal", "foram", "houve", "atos", "ato", "mudanca",
+    "mudancas", "eventos", "evento", "publicados", "publicadas", "importantes", "relevantes",
+    "semanal", "acoes", "medidas", "teve", "tivemos",
+}
+
+
+def is_regulatory_card(card: dict[str, Any]) -> bool:
+    """A regulator act / regulatory change card: the radar (regulatory*), a CVM-normas signal, a
+    sector-wide regulatory event (#177) or an enforcement action (#193). Thematic/ecosystem rollups
+    that merely carry a ``regulatory`` lens are NOT acts."""
+    kind = str(card.get("kind") or "")
+    if kind.startswith("regulatory") or kind == "competitor:cvm_normas":
+        return True
+    cid = str(card.get("id") or "")
+    if cid.startswith("sector_event:"):
+        return True
+    return "enforcement" in {_fold(x) for x in (card.get("lenses") or [])}
+
+
+def regulatory_digest_intent(q: str) -> bool:
+    """A recency question about regulation in general ("sinais regulatórios desta semana",
+    "novas normas recentes") — not one about a named act (that stays topical, #Res.590)."""
+    qf = _fold(q)
+    return bool(_REG_INTENT_RE.search(qf) and _RECENCY_RE.search(qf) and not act_keys(q))
+
+
+def _regulatory_digest(q: str, feed: list[dict[str, Any]], *, scope: dict[str, Any],
+                       limit: int) -> list[dict[str, Any]]:
+    """The window's regulatory cards (window relative to the scope's newest card, as the scope
+    digest), ranked by any remaining subject in the question (an entity/sector), then alerts,
+    date and threat. Nothing regulatory in the window ⇒ [] ⇒ the honest decline."""
+    from datetime import date, timedelta
+    dated = [c for c in feed if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(c.get("date") or "")[:10])]
+    if not dated:
+        return []
+    newest = max(str(c["date"])[:10] for c in dated)
+    since = (date.fromisoformat(newest) - timedelta(days=_digest_window_days(q))).isoformat()
+    subject = {t for t in _tokens(q) if t not in _REG_DIGEST_GENERIC
+               and not _REG_INTENT_RE.fullmatch(t) and not _RECENCY_RE.fullmatch(t)}
+    scope_entity = _fold(scope.get("entity") or "") or None
+
+    def key(c: dict[str, Any]) -> tuple[float, bool, str, float]:
+        s = float(len(subject & set(re.findall(r"[a-z0-9]{3,}", _card_blob(c)))))
+        if c.get("sector_terms") and subject & set(_tokens(" ".join(c["sector_terms"]))):
+            s += 2.0
+        if scope_entity and scope_entity in (_fold(c.get("entity")), _fold(c.get("entity_label"))):
+            s += 2.0
+        try:
+            threat = float(c.get("threat_score") or 0)
+        except (TypeError, ValueError):
+            threat = 0.0
+        return (s, bool(c.get("is_alert")), str(c["date"])[:10], threat)
+
+    recent = [c for c in dated if str(c["date"])[:10] >= since and is_regulatory_card(c)]
+    recent.sort(key=key, reverse=True)
+    # breadth over one episode: a single liquidation fans out into 4 sector events + 4 enforcement
+    # cards (live 12-04) and would crowd out the week's normative acts — interleave the three
+    # families (radar acts / sector events / enforcement), each in rank order.
+    fams: dict[str, list[dict[str, Any]]] = {}
+    for c in recent:
+        fam = ("sector" if str(c.get("id") or "").startswith("sector_event:")
+               else "enforcement" if "enforcement" in {_fold(x) for x in (c.get("lenses") or [])}
+               else "acts")
+        fams.setdefault(fam, []).append(c)
+    out: list[dict[str, Any]] = []
+    queues = [fams[f] for f in ("acts", "sector", "enforcement") if f in fams]
+    while queues and len(out) < limit:
+        for qu in queues:
+            if qu and len(out) < limit:
+                out.append(qu.pop(0))
+        queues = [qu for qu in queues if qu]
+    return out
+
+
 def select_grounding(
     q: str,
     feed: list[dict[str, Any]],
@@ -298,7 +386,7 @@ def select_grounding(
 ) -> Any:
     """Rank feed cards by keyword overlap with the question, boosted by the
     dashboard scope (entity/lens/date), alerts and recency. Returns top-K
-    compact citable slices (with ``with_mode``: ``(cards, "digest" | "topical")``)."""
+    compact citable slices (with ``with_mode``: ``(cards, "digest" | "reg-digest" | "topical")``)."""
     scope = scope or {}
     q_all = set(_tokens(q))
     q_toks = q_all - _DIGEST_CUES
@@ -311,6 +399,11 @@ def select_grounding(
     classification_intent = bool(q_toks & _CLASSIFICATION_CUES)
     alert_intent = bool(q_toks & _ALERT_CUES)
     distress_intent = bool(q_toks & _DISTRESS_CUES)
+    # #405: "sinais regulatórios desta semana" — the window's regulatory acts only. A distress
+    # question keeps its own store-only path (defamation guard) and never comes here.
+    if not distress_intent and regulatory_digest_intent(q):
+        cards = [_compact_card(c) for c in _regulatory_digest(q, feed, scope=scope, limit=limit)]
+        return (cards, "reg-digest") if with_mode else cards
     # ADR #34 Phase 2: the question's topic intent (regulacao/pagamentos/…) — a
     # RANKING signal only (lifts on-topic cards), never a relevance trigger, so a
     # broad topic like "pagamentos" can't flood the pool with every PIX card.
@@ -848,13 +941,94 @@ def trim_unfinished(text: str, *, truncated: bool = False) -> str:
     return "\n".join(lines).rstrip()
 
 
+# --- citation payload (#405) ----------------------------------------------
+# An open-data DATASET landing page (dados.cvm.gov.br/dataset/fi-cad) is the catalogue a feed was
+# pulled from, not evidence for any one claim: live 12-10 three chips — one of them for a CVM
+# cyber-incident claim — all opened the fund-registry page. Such URLs never stand in as a
+# citation's link; a specific resource under the dataset (/resource/…) is kept.
+_LANDING_RE = re.compile(r"^https?://(?:www\.)?(?:dados\.cvm\.gov\.br|dados\.gov\.br)/dataset/[^/?#]+/?(?:[?#].*)?$",
+                         re.I)
+
+
+def is_landing_page(url: Any) -> bool:
+    return bool(_LANDING_RE.match(str(url or "").strip()))
+
+
+def _specific_sources(sources: list[Any]) -> list[dict[str, Any]]:
+    """The card's sources minus dataset landing pages (internal refs without a URL are kept)."""
+    return [x for x in (sources or []) if isinstance(x, dict) and not is_landing_page(x.get("url"))]
+
+
+_GENERIC_TITLES = {"regulatorio", "sinal de mercado", "sinal de concorrente", "—"}
+_ACT_URL_RE = re.compile(r"[?&]tipo=([^&]+)&numero=([\w.\-/]+)", re.I)
+
+
+def _primary_source(sources: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The source a chip links to: the regulator's own document first (canonical / official /
+    *.gov.br), else the first linked source."""
+    linked = [x for x in sources if x.get("url")]
+
+    def official(x: dict[str, Any]) -> bool:
+        host = urlparse(str(x.get("url"))).netloc.lower()
+        return bool(x.get("canonical")) or x.get("kind") == "official" or host.endswith(".gov.br")
+    return next((x for x in linked if official(x)), linked[0] if linked else None)
+
+
+def _source_title(src: dict[str, Any] | None) -> str | None:
+    """A specific title from the linked source: its own title, else the act named in a BCB
+    normativo URL (tipo=Comunicado&numero=46438 → "Comunicado 46438")."""
+    if not src:
+        return None
+    if src.get("title"):
+        t = str(src["title"])
+        return t if len(t) <= 90 else t[:89].rstrip() + "…"
+    m = _ACT_URL_RE.search(unquote_plus(str(src.get("url") or "")))
+    return f"{m.group(1).strip()} {m.group(2)}" if m else None
+
+
+def _date_br(d: Any) -> str | None:
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", str(d or ""))
+    return f"{m.group(3)}/{m.group(2)}/{m.group(1)}" if m else None
+
+
+_REGULATOR_HOSTS = (("bcb.gov.br", "BCB"), ("cvm.gov.br", "CVM"), ("in.gov.br", "DOU"),
+                    ("susep.gov.br", "SUSEP"), ("b3.com.br", "B3"))
+
+
+def _publisher_of(src: dict[str, Any] | None) -> str | None:
+    if not src:
+        return None
+    for k in ("label", "publisher", "source"):
+        if src.get(k):
+            return str(src[k])
+    host = urlparse(str(src.get("url") or "")).netloc.lower()
+    host = host[4:] if host.startswith("www.") else host
+    for suffix, name in _REGULATOR_HOSTS:
+        if host == suffix or host.endswith("." + suffix):
+            return name
+    return host or None
+
+
+def _chip(title: Any, publisher: Any, date: Any) -> dict[str, Any]:
+    """Distinguishing chip fields: title (the card/act), publisher, date (ISO + dd/mm/aaaa) and
+    the composed ``label`` "title · publisher · dd/mm/aaaa" (missing parts are skipped)."""
+    dbr = _date_br(date)
+    parts = [str(p) for p in (title, publisher, dbr) if p]
+    return {"title": title or None, "publisher": publisher or None, "date_br": dbr,
+            "label": " · ".join(dict.fromkeys(parts)) or None}
+
+
 def validate_citations(
     answer_text: str,
     cards: list[dict[str, Any]],
     kb_snippets: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Return citation objects for ids the model referenced that we actually
-    supplied — grounding guard against invented citations."""
+    supplied — grounding guard against invented citations.
+
+    #405 payload: each citation also carries ``title``/``publisher``/``date_br``/``label`` (the
+    chip text) and ``url`` — the first SPECIFIC source (never a dataset landing page; ``None``
+    when the card has none, so the chip opens the card itself)."""
     supplied = {str(c.get("id")): c for c in cards}
     kb_by_id = {str(s.get("id")): s for s in (kb_snippets or [])}
     out: list[dict[str, Any]] = []
@@ -865,21 +1039,85 @@ def validate_citations(
         if m in supplied:
             seen.add(m)
             c = supplied[m]
+            sources = _specific_sources(c.get("citations") or [])
+            linked = _primary_source(sources)
+            # an entity-less card's entity_label is a generic bucket ("Sinal de mercado"); its
+            # subject_label names it ("Regulatório · Resolução BCB 265", "Tema · …"); still generic
+            # ("Regulatório") → the linked act/source's own title
+            title = (c.get("subject_label") if not c.get("entity") and c.get("subject_label")
+                     else None) or c.get("entity_label") or c.get("entity")
+            if _fold(title or "—").strip() in _GENERIC_TITLES:
+                title = _source_title(linked) or title
             out.append({
                 "id": m,
                 "entity": c.get("entity"),
                 "entity_label": c.get("entity_label"),
                 "date": c.get("date"),
-                "sources": c.get("citations") or [],
+                "sources": sources,
+                "url": linked.get("url") if linked else None,
+                **_chip(title, _publisher_of(linked), c.get("date")),
             })
         elif m in kb_by_id:
             seen.add(m)
             k = kb_by_id[m]
+            url = None if is_landing_page(k.get("url")) else k.get("url")
             # A KB citation resolves to its DOCUMENT (the DOU act), not an opaque chunk id.
             out.append({"id": m, "kb": True, "entity_label": k.get("title"), "date": k.get("date"),
-                        "source": k.get("source"), "doc_type": k.get("doc_type"), "url": k.get("url"),
-                        "sources": [{"url": k["url"]}] if k.get("url") else []})
+                        "source": k.get("source"), "doc_type": k.get("doc_type"), "url": url,
+                        "sources": [{"url": url}] if url else [],
+                        **_chip(k.get("title"), k.get("source") or _publisher_of({"url": url} if url else None),
+                                k.get("date"))})
     return out
+
+
+def _card_source_text(c: dict[str, Any]) -> str:
+    bits = [c.get("entity"), c.get("entity_label"), c.get("subject_label"), c.get("narrative"),
+            " ".join(str(e) for e in (c.get("entities") or []) if e)]
+    bits += [x.get("title") for x in (c.get("citations") or []) if isinstance(x, dict)]
+    return " ".join(str(b) for b in bits if b)
+
+
+def drop_unsupported_citations(text: str, cards: list[dict[str, Any]],
+                               kb_snippets: list[dict[str, Any]] | None = None) -> str:
+    """#405 anti-misattribution: drop a ``[card_id]`` whose card cannot carry the sentence it closes
+    — the sentence names an act the card doesn't, or shares no content word with the card at all
+    (live 12-10: a CVM cyber-incident claim cited to a fund-registry card). A dropped marker means
+    the claim is shown UNCITED rather than falsely sourced; nothing is ever re-pointed."""
+    supplied = {str(c.get("id")): c for c in cards}
+    src_text: dict[str, str] = {}
+
+    def _sub(m: re.Match) -> str:
+        cid = m.group(1)
+        c = supplied.get(cid)
+        if c is None:          # KB ids / unknown ids: handled by their own guards
+            return m.group(0)
+        st = src_text.setdefault(cid, _card_source_text(c))
+        sentence = _sentence_before(text, m.start())
+        s_acts, c_acts = act_keys(sentence), act_keys(st)
+        if s_acts and c_acts:
+            return m.group(0) if acts_match(s_acts, c_acts) else ""
+        words = {w for w in _tokens(sentence) if len(w) >= 5}
+        if len(words) < 2:     # too thin to judge (a bare "[id]" line, "FATO: detalhe"): leave it
+            return m.group(0)
+        src = set(_tokens(st))
+        return m.group(0) if (words & src) else ""
+
+    out = _CITE_RE.sub(_sub, text or "")
+    return re.sub(r"[ \t]+([.,;:!?])", r"\1", out)
+
+
+# "75.62%" in PT-BR prose (#405): the model copies the card's English decimal. A dot followed by
+# 1–2 digits before "%" is always a decimal point (a thousands dot takes 3 digits).
+_PCT_DOT_RE = re.compile(r"(?<![\d.,])(-?\d+)\.(\d{1,2})(?=\s?%)")
+
+
+def br_percentages(text: str, *_: Any) -> str:
+    from src.synth import fmt_br
+
+    def _sub(m: re.Match) -> str:
+        nd = len(m.group(2))
+        return fmt_br.num(float(f"{m.group(1)}.{m.group(2)}"), nd)
+    return _PCT_DOT_RE.sub(_sub, text or "")
 
 
 def distress_cards(feed: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1338,7 +1576,10 @@ def sector_event_cards(feed: dict[str, Any]) -> list[dict[str, Any]]:
                             f"\"{s.get('title')}\" — {s.get('publisher')}" for s in news[:4]))
         bits.append(f"Severidade {e.get('severity')}; confiança {e.get('confidence')}; "
                     f"afeta as {e.get('n_affected') or len(e.get('entities') or [])} entidades acompanhadas do setor")
-        urls = [s.get("url") for s in official + news if s.get("url")]
+        # #405: each source keeps its publisher/title/date so the citation chip can name it
+        srcs = [{"url": s["url"], "label": s.get("publisher") or s.get("source") or s.get("label"),
+                 "title": s.get("title"), "date": s.get("date")}
+                for s in official + news if s.get("url")]
         out.append({
             "id": eid, "date": e.get("date"), "entity": None,
             "entity_label": f"Setor · {label}", "subject_label": f"Setor · {label}",
@@ -1348,7 +1589,7 @@ def sector_event_cards(feed: dict[str, Any]) -> list[dict[str, Any]]:
             "is_alert": e.get("severity") in ("critical", "high"),
             "threat_score": None,
             "narrative": ". ".join(b.rstrip(".") for b in bits if b) + ".",
-            "citations": [{"url": u} for u in urls[:6]],
+            "citations": srcs[:6],
             "sector_terms": [label, words, ind],
         })
     return out
@@ -1384,7 +1625,9 @@ def enforcement_cards(feed: dict[str, Any]) -> list[dict[str, Any]]:
             "is_alert": a.get("severity") in ("critical", "high"),
             "threat_score": None,
             "narrative": ". ".join(b.rstrip(".") for b in bits if b) + ".",
-            "citations": [{"url": s.get("url")} for s in srcs[:6] if s.get("url")],
+            "citations": [{"url": s.get("url"), "label": s.get("label") or s.get("publisher"),
+                           "title": s.get("title"), "date": s.get("date")}
+                          for s in srcs if s.get("url")][:6],
         }
         if a.get("industries") or not a.get("entity"):
             card["industries"] = list(a.get("industries") or [])  # unbound + untagged: fail closed
@@ -1511,7 +1754,8 @@ def answer(
     # A scope digest ("o que mudou esta semana no meu escopo?") is answered from the scope's
     # recent cards only: semantic KB hits for "mudou" are documents ABOUT change (a 2018 law
     # amendment), not what changed this week — and they aren't scoped to the tenant's window.
-    if kb_retrieve is not None and not distress_intent and not alert_intent and mode not in ("digest", "follow-up"):
+    # The same holds for a regulatory digest (#405): KB acts aren't bounded to the window.
+    if kb_retrieve is not None and not distress_intent and not alert_intent and mode not in ("digest", "reg-digest", "follow-up"):
         try:
             named = named_entities(kb_q, feed, scope)
             if named and _accepts_entities(kb_retrieve):
@@ -1550,7 +1794,7 @@ def answer(
                 "reason": "model-declined", "citations": [],
                 "considered": [c.get("id") for c in cards]}
     text = trim_unfinished(tidy_citations(text), truncated=_approx_tokens(text) >= int(max_tokens * 0.95))
-    for guard in (resolve_index_citations, correct_act_dates):
+    for guard in (resolve_index_citations, correct_act_dates, drop_unsupported_citations, br_percentages):
         try:
             text = guard(text, cards, kb_snippets)
         except Exception as exc:  # noqa: BLE001 - a guard bug must not cost the answer

@@ -53,6 +53,12 @@ RECENCY_DAYS = 3
 COOLDOWN_DAYS = 5
 
 
+
+def _on100(v: float) -> str:
+    """#411: the threat score on the 0–100 scale the chips show (the sentence said "0,71")."""
+    f = float(v)
+    return num(round(f * 100 if f <= 1 else f), 0)
+
 def _f(env: str, default: float) -> float:
     try:
         return float(os.environ.get(env, default))
@@ -220,14 +226,14 @@ def build_narrative(cand: dict[str, Any]) -> dict[str, Any]:
 
     if cand["direction"] == "escalation":
         head = (
-            f"Quebra de padrão (alta): a ameaça de {label} saltou para {num(float(last), 2)}, "
-            f"muito acima da sua própria média de {num(float(mean), 2)} (z={signed(float(z))}, "
+            f"Quebra de padrão (alta): a ameaça de {label} saltou para {_on100(last)}/100, "
+            f"muito acima da sua própria média de {_on100(mean)}/100 (z={signed(float(z))}, "
             f"{cand['active_days']} dias ativos)."
         )
     else:
         head = (
-            f"Quebra de padrão (recuo): a ameaça de {label} caiu para {num(float(last), 2)}, "
-            f"bem abaixo da sua própria média de {num(float(mean), 2)} (z={signed(float(z))}, "
+            f"Quebra de padrão (recuo): a ameaça de {label} caiu para {_on100(last)}/100, "
+            f"bem abaixo da sua própria média de {_on100(mean)}/100 (z={signed(float(z))}, "
             f"{cand['active_days']} dias ativos)."
         )
     driver_txt = (driver.get("narrative") or "").strip()

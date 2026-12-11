@@ -57,7 +57,7 @@ def test_panel_is_scoped_ranked_and_lists_only_elevated_and_watch():
     assert [r["entity"] for r in p["rows"]] == ["bank-b", "bank-a"]
     assert p["counts"] == {"elevated": 1, "watch": 1, "baseline": 1}
     assert p["rows"][0]["label"] == "Banco B" and p["rows"][0]["band_label"] == "Elevada"
-    assert p["rows"][0]["drivers"] == ["índice de Basileia", "variação em 1 ano: assets"]
+    assert p["rows"][0]["drivers"] == ["índice de Basileia", "variação em 1 ano: ativo total"]
     assert p["evaluation"]["recall_top5_events_ci95"] == [0.75, 1.0]
     assert p["model_version"] == "ew-gbm-test" and p["base_month"] == 202606
 
@@ -200,3 +200,10 @@ def test_job_evaluation_block_comes_from_the_served_metrics():
     ev = ew_job.evaluation(m)
     assert ev["window"] == "2016-2025" and ev["ci95"] == {"recall_top5_events": [0.75, 1.0], "pr_auc_lift": [20.0, 300.0]}
     assert ew_job.evaluation(None) is None
+
+
+def test_copy_is_portuguese_and_month_is_readable():
+    """#404: no raw YYYYMM code and no English balance-sheet line names on the band."""
+    assert ewp.month_label(202606) == "jun/2026" and ewp.month_label("2026") is None
+    assert ewp.driver_pt("1-year change in credit") == "variação em 1 ano: carteira de crédito"
+    assert ewp.driver_pt("1-quarter change in equity") == "variação no trimestre: patrimônio líquido"

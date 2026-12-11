@@ -1679,12 +1679,16 @@ function mdLite(h) {
 function answerHTML(res) {
   if (res.refused || !res.answer) return `<div class="msg__txt">${U.esc(res.answer || "Não consegui responder.")}</div>`;
   const cites = res.citations || [], byId = {}; cites.forEach((c, i) => byId[c.id] = i + 1);
-  const citeUrl = (c) => { const s0 = (c.sources || [])[0]; return c.url || (s0 && (s0.url || (typeof s0 === "string" ? s0 : ""))) || ""; };
+  // #405: the server now sends the specific source link in `url` (null = none; never fall back to a
+  // generic dataset page in `sources`) and a distinguishing `label` (title · publisher · date).
+  const citeUrl = (c) => { if ("url" in c) return c.url || ""; const s0 = (c.sources || [])[0]; return (s0 && (s0.url || (typeof s0 === "string" ? s0 : ""))) || ""; };
   const body = mdLite(U.esc(String(res.answer))).replace(/\[([A-Za-z0-9:_\-.À-ÿ]+)\]/g, (m, id) => byId[id] ? `<sup class="cref" title="${U.esc(id)}">[${byId[id]}]</sup>` : "");
   return `<div class="msg__txt">${body}</div>` + (cites.length
     ? `<div class="cites">` + cites.map((c, i) => {
-        const u = citeUrl(c), label = U.esc(c.entity_label || c.entity || (c.kb ? "base de conhecimento" : c.id));
-        return u ? `<a class="cite" href="${U.esc(u)}" target="_blank" rel="noopener">[${i + 1}] ${label} ↗</a>` : `<span class="cite">[${i + 1}] ${label}</span>`;
+        const u = citeUrl(c), label = U.esc(c.label || c.entity_label || c.entity || (c.kb ? "base de conhecimento" : c.id));
+        if (u) return `<a class="cite" href="${U.esc(u)}" target="_blank" rel="noopener">[${i + 1}] ${label} ↗</a>`;
+        // no specific source link: open the card itself in the inspection drawer
+        return c.id && !c.kb ? `<a class="cite" href="#" onclick="inspect('${U.esc(c.id)}');return false">[${i + 1}] ${label}</a>` : `<span class="cite">[${i + 1}] ${label}</span>`;
       }).join("") + `</div>`
     : `<div class="cites"><span class="cites__none">Sem fontes citadas — trate com cautela.</span></div>`);
 }
@@ -2054,6 +2058,16 @@ function agg() { const bi = block().by_industry || {}; return bi[SECTOR] || bi._
 // Portuguese count + noun: pl(1, "rascunho") → "1 rascunho"; pl(3, "rascunho") → "3 rascunhos".
 function pl(n, one, many) { return `${n} ${n === 1 ? one : (many || one + "s")}`; }
 // pt-BR numbers ("51,1", not "51.1"); non-numbers pass through untouched.
+// #407 (regression of #233): shorten client copy at a WORD boundary with "…" — mirrors
+// synth/executive._clip. A bare .slice(0, n) cut mid-word ("da instit", "· 3").
+function clipW(text, n) {
+  const t = String(text || "").trim();
+  if (t.length <= n) return t;
+  let cut = t.slice(0, n - 1);
+  const sp = cut.lastIndexOf(" ");
+  if (sp >= n * 0.6) cut = cut.slice(0, sp);
+  return cut.replace(/[\s,;:·—-]+$/, "") + "…";
+}
 function nf(v, d) {
   if (typeof v !== "number" || !isFinite(v)) return v;
   return v.toLocaleString("pt-BR", { maximumFractionDigits: d == null ? 1 : d, minimumFractionDigits: d && d > 1 ? d : 0 });
@@ -2150,7 +2164,7 @@ function threatChip(score) {
   const v = Number(score) || 0;
   const s = Math.round(v <= 1 ? v * 100 : v);
   const [cls] = bandThreat(s, 65, 40);
-  return `<span class="badge badge--${cls}" title="ameaça ${s}/100">${s}</span>`;
+  return `<span class="badge badge--${cls}" title="nível de ameaça do sinal, de 0 a 100">ameaça ${s}</span>`;  // #411: say what the number is
 }
 
 // --- row renderers ---------------------------------------------------------
@@ -2203,7 +2217,10 @@ function macroStrip(m) {
     if (!f || f.median == null) return;
     const d = f.delta || 0, dir = Math.abs(d) < 0.005 ? "flat" : (d > 0 ? "up" : "down");
     const arrow = dir === "up" ? "▲" : dir === "down" ? "▼" : "■";
-    chips.push(macroChip(`${ind} ${yr}`, nf(f.median, 2) + "%", arrow, dir, `Focus ${f.date ? U.fmtDate(f.date) : ""} · projeção mediana`));
+    // #406: say what the arrow compares — the weekly change of the Focus median, in p.p.
+    const dtxt = dir === "flat" ? arrow + " estável" : `${arrow} ${d > 0 ? "+" : "−"}${nf(Math.abs(d), 2)} p.p.`;
+    chips.push(macroChip(`${ind} ${yr}`, nf(f.median, 2) + "%", dtxt, dir,
+      `Focus ${f.date ? U.fmtDate(f.date) : ""} · projeção mediana · variação contra a semana anterior`));
   }));
   // O3 (#138): one macro-theme headline (Fed/rates/forex/funds), linked to its real
   // source — global backdrop, not a claim about any tracked entity, so it's a plain
@@ -2211,7 +2228,10 @@ function macroStrip(m) {
   // panel (product-strategy call: every officer already has this above their board,
   // and Fed headlines are the most commoditized content there is — this earns a
   // line, not a page).
-  const headline = gdeltMacro[0];
+  // #406: GDELT's macro themes are mostly US/Fed news in English; under "Copom & Focus" only a
+  // Brazilian source (.br domain or a Portuguese title) earns the line, otherwise none is shown.
+  const isBr = h => /\.br$/i.test(h.publisher || "") || /[ãõçáéêíóú]|\b(juros|inflação|copom|selic|dólar)\b/i.test(h.title || "");
+  const headline = gdeltMacro.find(isBr);
   const headlineHtml = headline
     ? `<a class="macro-headline" href="${U.esc(headline.url)}" target="_blank" rel="noopener" title="${U.esc(headline.publisher || "")}">${U.esc(headline.title)}</a>`
     : "";
@@ -2955,7 +2975,7 @@ function rowsRadar(pr) {
   // panel scrolls; Hoje callers pass their own short slices.
   return list.map(r => {
     const src = r.source === "appstore" ? "App Store" : "YouTube";
-    const links = (r.sources || []).slice(0, 3).map((s, i) =>
+    const links = (r.sources || []).filter(s => !/\/rss\/customerreviews\//.test(s.url || "")).slice(0, 3).map((s, i) =>
       `<a href="${U.esc(s.url)}" target="_blank" rel="noopener" title="${U.esc(s.label || s.url)}">[${i + 1}]</a>`).join(" ");
     const txt = (r.title || "") + (r.reason ? " — " + r.reason : "");
     return `<div class="exrow exrow--radar">
@@ -2979,7 +2999,7 @@ function rowsSectorEvents(list) {
       `<a href="${U.esc(s.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="${U.esc((s.label || "") + (s.via ? " (via " + s.via + ")" : "") + " — " + (s.title || ""))}">[${i + 1}]</a>`).join(" ");
     const txt = (r.title || "") + (r.summary ? " — " + r.summary : "");
     const meta = `${U.esc(SECTOR_CONF_PT[r.confidence] || r.confidence || "")}` +
-      (r.n_outlets ? ` · ${pl(r.n_outlets, "veículo")}` : "") + (r.n_affected ? ` · ${pl(r.n_affected, "entidade afetada", "entidades afetadas")}` : "");
+      (r.n_outlets ? ` · ${pl(r.n_outlets, "veículo")}` : "") + (r.single_institution ? " · uma única instituição" : r.n_affected ? ` · ${pl(r.n_affected, "entidade acompanhada no setor", "entidades acompanhadas no setor")}` : "");
     return `<div class="exrow exrow--sector" data-id="${U.esc(r.id)}">
     ${dCell(r.date)}
     <span class="badge badge--${SECTOR_SEV[r.severity] || "low"}">${U.esc(SECTOR_SEV_PT[r.severity] || r.severity || "")}</span>
@@ -3042,10 +3062,13 @@ function rowsEarlyWarning(ew) {
   const ci = v => Array.isArray(v) ? " (IC 95% " + v.map(x => nf(x, 2)).join("–") + ")" : "";
   const ev = ew.evaluation || {};
   const head = `<div class="hd-note" style="padding:var(--s3) var(--s4) 0">${U.esc(ew.wording || "")}
-    <br>Mês-base ${U.esc(String(ew.base_month || "—"))} · ${U.esc(nf(ew.scored_institutions || 0, 0))} instituições pontuadas · modelo ${U.esc(ew.model_version || "—")}${ev.events ? ` · teste fora do tempo ${U.esc(ev.window || "")}: ${U.esc(nf(ev.events, 0))} eventos, ${U.esc(pct(ev.recall_top5_events))} captados nos 5% mais altos${U.esc(ci(ev.recall_top5_events_ci95))}` : ""}</div>`;
+    <br>Dados do balanço de ${U.esc(ew.base_month_label || String(ew.base_month || "—"))} <span title="o BCB publica os balanços (COSIF/IF.data) com alguns meses de defasagem; o mês-base é o mais recente disponível">(o BCB publica com defasagem)</span>
+    · ${U.esc(nf(ew.scored_institutions || 0, 0))} instituições pontuadas
+    · <span title="versão do modelo: ${U.esc(ew.model_version || "—")}">sobre o modelo</span>${ev.events ? ` · validação em período fora do treino (${U.esc(ev.window || "")}): ${U.esc(nf(ev.events, 0))} regimes do BCB, ${U.esc(pct(ev.recall_top5_events))} deles estavam nos 5% mais altos<span title="intervalo de confiança de 95% da taxa de acerto">${U.esc(ci(ev.recall_top5_events_ci95))}</span>` : ""}</div>`;
   const list = (ew.rows || []).filter(inSector);
   if (!list.length) return head + U.empty("Nenhuma instituição do seu escopo nas faixas Elevada ou Observação neste mês-base.", "Modelo de alerta antecipado · dados públicos do BCB", "○");
-  return head + list.slice(0, 25).map(r => `<div class="exrow">
+  // #404: list every row the headline counts (the bands cap it at 15% of the scope).
+  return head + list.map(r => `<div class="exrow">
     <span class="badge badge--${r.band === "elevated" ? "high" : "warn"}" title="${U.esc((ew.bands || {})[r.band] || "")}">${U.esc(r.band_label || r.band)}</span>
     <span class="ent" title="${U.esc(r.label || "—")}">● ${U.esc(r.label || "—")}</span>
     <span class="ttl" title="probabilidade modelada e calibrada de regime do BCB em 12 meses; principais fatores do modelo">prob. modelada 12m ${U.esc(pct(r.probability_12m))} · fatores: ${U.esc((r.drivers || []).join(", ") || "—")}</span></div>`).join("");
@@ -3254,12 +3277,17 @@ function rowsChangeDiff(list) {
   const rows = (list || []).filter(inSector);
   if (!rows.length) return U.empty("Sem mudanças enumeradas no escopo.", "", "○");
   return rows.map(r => {
-    const arts = (r.changes || []).map(ch => `${U.esc(ch.art || "?")} ${U.esc(ch.verb || "")}`).join(" · ");
+    // #402: each change = verb + the instrument it hits + its articles ("altera Resolução CMN 5304 (art. 5)").
+    const arts = (r.changes || []).map(ch => {
+      const arts_ = (ch.articles || []).filter(Boolean);
+      const seg = [ch.verb, ch.target].filter(Boolean).join(" ") + (arts_.length ? ` (${arts_.join("; ")})` : "");
+      return seg ? U.esc(seg) : "";
+    }).filter(Boolean).join(" · ");
     const dl = r.days_to_deadline != null ? `<span class="badge badge--${r.days_to_deadline <= 30 ? "high" : "med"}">prazo ${r.days_to_deadline}d</span>` : "";
     return `<div class="exrow" data-id="${U.esc(r.id || "")}" style="padding:var(--s2) var(--s3)">
-      <div style="display:flex;flex-wrap:wrap;gap:var(--s2);align-items:baseline"><b style="flex:1 1 12em;min-width:0;overflow-wrap:anywhere">${U.esc(r.domain || r.title || "—")}</b>
+      <div style="display:flex;flex-wrap:wrap;gap:var(--s2);align-items:baseline"><b style="flex:1 1 12em;min-width:0;overflow-wrap:anywhere">${U.esc(r.instrument || r.domain || r.title || "—")}${r.instrument && r.domain ? ` <span class="hd-note">· ${U.esc(r.domain)}</span>` : ""}</b>
         <span class="badge badge--low">${pl(r.n_changes || 0, "mudança")}</span>${dl}</div>
-      <div class="hd-note" style="margin-top:2px">${arts || U.esc((r.title || "").slice(0, 160))}</div></div>`;
+      <div class="hd-note" style="margin-top:2px">${arts || U.esc(clipW(r.title, 160))}</div></div>`;
   }).join("");
 }
 // SURF-6/7/11: deep-axis card re-projection (predictive/ecosystem/behavioral/relational).
@@ -3327,7 +3355,7 @@ function rowsSolvency(list) {
   if (!list.length) return U.empty("Sem dados de solidez prudencial no escopo.", "", "○");
   return list.map(r => {
     const b = r.band ? (SOLV_BAND[r.band] || "low") : (r.slope_warning ? "high" : "low");
-    const bandTxt = r.band || (r.slope_warning ? "trajetória" : "—");
+    const bandTxt = r.band || (r.slope_warning ? "trajetória" : "sem banda");
     const bas = r.indice_basileia != null
       ? `Basileia <b>${nf(r.indice_basileia)}%</b> · Nível I ${r.capital_nivel_i != null ? nf(r.capital_nivel_i) + "%" : "—"} · Capital principal ${r.capital_principal != null ? nf(r.capital_principal) + "%" : "—"}`
       : "sem Basileia trimestral";
@@ -3336,48 +3364,48 @@ function rowsSolvency(list) {
     // #397: PDD is the IF.data quarterly stock since the Res. 4.966 chart (no change across the break).
     if (r.pdd_qoq_pct != null) {
       const warn = r.slope_warning;
-      slope = ` · <span class="${warn ? "sl-warn" : "sl-ok"}" title="Provisão sobre operações de crédito · IF.data, trimestre ${r.pdd_quarter || ""} · ≈${r.pdd_mom_pct}%/mês">PDD ${r.pdd_qoq_pct > 0 ? "+" : ""}${r.pdd_qoq_pct}%/tri${warn ? " ▲" : ""}</span>`;
+      slope = ` · <span class="${warn ? "sl-warn" : "sl-ok"}" title="PDD: provisão para perdas com operações de crédito · variação no trimestre (IF.data, ${r.pdd_quarter || ""}) · ≈${nf(r.pdd_mom_pct)}%/mês">PDD ${r.pdd_qoq_pct > 0 ? "+" : ""}${nf(r.pdd_qoq_pct)}%/tri${warn ? " ▲" : ""}</span>`;
     } else if (r.pdd_break) {
       slope = ` · <span class="sl-ok" title="CMN Res. 4.966: provisão passou a perda esperada; sem variação entre definições">PDD — quebra de série</span>`;
     } else if (r.pdd_mom_pct != null) {
       const warn = r.slope_warning;
-      slope = ` · <span class="${warn ? "sl-warn" : "sl-ok"}">PDD ${r.pdd_mom_pct > 0 ? "+" : ""}${r.pdd_mom_pct}%/mês${warn ? " ▲" : ""}</span>`;
+      slope = ` · <span class="${warn ? "sl-warn" : "sl-ok"}" title="PDD: provisão para perdas com operações de crédito · variação no mês">PDD ${r.pdd_mom_pct > 0 ? "+" : ""}${nf(r.pdd_mom_pct)}%/mês${warn ? " ▲" : ""}</span>`;
     }
     // Multi-bank Pilar 3 KM1: LCR (liquidity — not in IF.data).
     let lcr = "";
     if (r.lcr_pct != null) {
       const lb = r.lcr_band === "crítica" ? "sl-warn" : r.lcr_band === "atenção" ? "sl-warn" : "sl-ok";
-      lcr = ` · <span class="${lb}" title="Liquidez de Curto Prazo (LCR) · Pilar 3${r.nsfr_pct != null ? " · NSFR " + r.nsfr_pct + "%" : ""}">LCR ${r.lcr_pct}%${r.lcr_band && r.lcr_band !== "confortável" ? " ▲" : ""}</span>`;
+      lcr = ` · <span class="${lb}" title="LCR: indicador de liquidez de curto prazo (mínimo regulatório 100%) · Pilar 3${r.nsfr_pct != null ? " · NSFR (liquidez estrutural) " + nf(r.nsfr_pct) + "%" : ""}">LCR ${nf(r.lcr_pct)}%${r.lcr_band && r.lcr_band !== "confortável" ? " ▲" : ""}</span>`;
     }
     // ADR 022 Tier-2: inadimplência / NPL (15+ dias).
     let npl = "";
     if (r.npl_total != null) {
       const nb = r.npl_band === "elevada" ? "sl-warn" : "sl-ok";
-      const segs = [r.npl_pf != null ? `PF ${r.npl_pf}%` : null, r.npl_pj != null ? `PJ ${r.npl_pj}%` : null].filter(Boolean).join(" · ");
-      npl = ` · <span class="${nb}" title="inadimplência 15+ dias${segs ? " (" + segs + ")" : ""}">NPL ${r.npl_total}%${r.npl_band === "elevada" ? " ▲" : ""}</span>`;
+      const segs = [r.npl_pf != null ? `PF ${nf(r.npl_pf)}%` : null, r.npl_pj != null ? `PJ ${nf(r.npl_pj)}%` : null].filter(Boolean).join(" · ");
+      npl = ` · <span class="${nb}" title="inadimplência: crédito com atraso de 15 dias ou mais${segs ? " (" + segs + ")" : ""}">inadimpl. ${nf(r.npl_total)}%${r.npl_band === "elevada" ? " ▲" : ""}</span>`;
     } else if ((r.npl_guarded || {}).npl_total) {
-      npl = ` · <span title="inadimplência 15+ dias: valor suprimido pelo filtro de sanidade">NPL ${guardNote(r.npl_guarded.npl_total)}</span>`;
+      npl = ` · <span title="inadimplência 15+ dias: valor suprimido pelo filtro de sanidade">inadimpl. ${guardNote(r.npl_guarded.npl_total)}</span>`;
     }
     // ADR 022 Phase 5: FinBERT tone (inference). pilar3 = real risk-report text; else solvency-derived.
     let tone = "";
     if (r.financial_tone_net != null) {
       const t = r.financial_tone_net, tcls = t > 0.15 ? "sl-ok" : (t < -0.05 ? "sl-warn" : "");
-      const src = r.tone_corpus === "pilar3" ? "Pilar 3" : "inf.";
-      tone = ` · <span class="${tcls}" title="tom financeiro FinBERT-PT-BR (inferência · ${U.esc(r.tone_corpus || "")})">tom ${t > 0 ? "+" : ""}${t} <span class="tone-src">${src}</span></span>`;
+      const src = r.tone_corpus === "pilar3" ? "Pilar 3" : "estimado";
+      tone = ` · <span class="${tcls}" title="tom do texto de risco publicado, de −1 (negativo) a +1 (positivo) · modelo FinBERT-PT-BR, inferência · fonte: ${r.tone_corpus === "pilar3" ? "relatório Pilar 3" : "estimado a partir dos números de solidez"}">tom ${t > 0 ? "+" : ""}${nf(t, 2)} <span class="tone-src">${src}</span></span>`;
     }
     // ADR 022 #16 composite fragility + #17 tone-vs-numbers divergence.
     let frag = "";
     if (r.fragility) {
       const fb = r.fragility.band === "frágil" ? "crit" : r.fragility.band === "atenção" ? "high" : "ok";
-      frag = ` · <span class="badge badge--${fb}" title="fragilidade composta (capital·NPL·PDD·ROE·alavancagem)">frag ${r.fragility.score}</span>`;
+      frag = ` · <span class="badge badge--${fb}" title="fragilidade composta de 0 a 100 (quanto maior, mais frágil): capital · inadimplência · PDD · rentabilidade · alavancagem">fragilidade ${nf(r.fragility.score, 0)}/100</span>`;
     }
     let diverge = "";
     if (r.tone_divergence && r.tone_divergence.flag) {
       const dv = r.tone_divergence.flag === "otimismo desalinhado" ? "sl-warn" : "sl-ok";
-      diverge = ` · <span class="${dv}" title="tom FinBERT vs números (div ${r.tone_divergence.divergence})">${r.tone_divergence.flag === "otimismo desalinhado" ? "tom↑vs números↓" : "tom↓vs números↑"}</span>`;
+      diverge = ` · <span class="${dv}" title="o tom do texto diverge dos números de solidez (divergência ${nf(r.tone_divergence.divergence, 2)})">${r.tone_divergence.flag === "otimismo desalinhado" ? "texto otimista, números piores" : "texto pessimista, números melhores"}</span>`;
     }
     return `<div class="exrow">
-      <span class="badge badge--${b}" title="banda de solidez / trajetória">${U.esc(bandTxt)}</span>
+      <span class="badge badge--${b}" title="${r.band || r.slope_warning ? "banda de solidez / trajetória" : "dados insuficientes para classificar a solidez"}">${U.esc(bandTxt)}</span>
       <span class="ent" style="min-width:148px" title="${U.esc(r.label || "—")}">${U.esc(r.label || "—")}</span>
       <span class="ttl">${bas}${lcr}${slope}${npl}${tone}${frag}${diverge}</span></div>`;
   }).join("");
@@ -3451,16 +3479,21 @@ async function setBoard(did, adopted, cb) {
 }
 
 // --- Cross-officer quiet-alert (SURF-8) — expected-but-absent signals (silence axis) ------
+// #403: entity silence is a competitive/risk cue — shown on Estratégia and Risco only, not on
+// every board (it repeated verbatim on Regulatório, Compliance and Produto).
+const SILENCE_TIER = { 1: ["Atenção", "silêncio acima do intervalo usual entre sinais"],
+  2: ["Prolongado", "silêncio 4× ou mais o intervalo usual"], 3: ["Crítico", "silêncio 6× ou mais o intervalo usual"] };
 function silenceBand() {
+  if (OFFICER !== "cso" && OFFICER !== "risk") return "";
   const list = (EX.silence || []).filter(inSector);
   if (!list.length) return "";
   const rows = list.slice(0, 14).map(s => {
     const t = s.silence_tier || 1, tone = t >= 3 ? "high" : t >= 2 ? "warn" : "med";
     return `<div class="silrow" style="display:flex;gap:var(--s3);align-items:baseline;padding:var(--s2) var(--s3)">
-      <span class="badge badge--${tone}" title="tier de silêncio">T${t}</span>
+      <span class="badge badge--${tone}" title="${SILENCE_TIER[Math.min(t, 3)][1]}">${SILENCE_TIER[Math.min(t, 3)][0]}</span>
       <b style="min-width:120px">${U.esc(s.label || s.entity)}</b>
       <span class="hd-note" style="flex:1">${U.esc(s.briefing || "")}</span>
-      <span class="hd-note" style="white-space:nowrap" title="dias desde o último sinal · intervalo usual entre sinais">${pl(s.days_since_last, "dia")} em silêncio · usual ~${nf(s.mean_gap_days)} d</span></div>`;
+      <span class="hd-note" style="white-space:nowrap" title="dias desde o último sinal (a cadência típica está no texto ao lado)">${pl(s.days_since_last, "dia")} em silêncio</span></div>`;
   }).join("");
   return band("Silêncios de sinal", "quem ficou quieto · inferência (ausência de sinal), não fato",
     `<div class="panel"><div class="panel__bd panel__bd--flush">${rows}</div></div>`);
@@ -3638,7 +3671,8 @@ function rowsTopEntities(list) {
     <span class="bar"><i style="width:${e.cards / max * 100}%;background:var(--cat-steel)"></i></span>
     <span class="cv">${e.cards}</span></div>`).join("");
 }
-const fmtBi = v => v == null ? "—" : "R$" + (v / 1e9).toFixed(v >= 1e10 ? 0 : 1) + "bi";
+// #410: PT-BR money — "R$ 1.228 bi", and trillions as "R$ 38,9 tri" (not "R$38919bi").
+const fmtBi = v => v == null ? "—" : v >= 1e12 ? `R$ ${nf(v / 1e12, 1)} tri` : `R$ ${nf(v / 1e9, v >= 1e10 ? 0 : 1)} bi`;
 // R3 — per-sector market size (todos) bars
 function marketSizeChart(ms, sectors) {
   const rows = Object.entries(ms || {}).map(([s, m]) => ({ slug: s, m })).filter(x => x.m.covered);
@@ -3656,7 +3690,7 @@ function ifdataMarketBlock(m) {
   const max = Math.max(1, ...top.map(t => t.share_pct || 0));
   return `<div class="chart"><div class="crow"><span class="cl" style="color:var(--muted)">${U.esc(m.metric || "Ativo Total")} · ${U.esc(m.scope || "sistema")}</span>
       <span class="cv">${fmtBi(m.size_value)}</span></div></div>` +
-    hbars(top.map(t => ({ label: t.label || t.entity, value: (t.share_pct == null ? "—" : t.share_pct + "%"),
+    hbars(top.map(t => ({ label: t.label || t.entity, value: (t.share_pct == null ? "—" : nf(t.share_pct, 1) + "%"),
       bar: (t.share_pct || 0) / max * 100, colorTok: "var(--cat-teal)" })));
 }
 // R3 — a single sector's constituents by revenue share
@@ -3677,7 +3711,8 @@ const LENS_PT = { antitrust: "Antitruste (CADE)", cvm_normas: "Normas CVM", dou:
   entrants: "Novos entrantes", fatos: "Fatos relevantes (CVM)", funds: "Fundos (CVM)",
   inf_diario: "Informe diário de fundos (CVM)", juros: "Juros e Copom (BCB)", market: "Mercado (B3)",
   news: "Imprensa setorial", ofertas: "Ofertas públicas (CVM)", pix: "Pix (BCB)",
-  regulatory: "Normativos (BCB/CMN)", sanctions: "Sanções (CEIS/CNEP)", sec: "SEC (EUA)" };
+  regulatory: "Normativos (BCB/CMN)", sanctions: "Sanções (CEIS/CNEP)", sec: "SEC (EUA)",
+  produto: "Produtos (lançamentos e mudanças)" };
 function sourceHealthChart(list) {
   if (!(list || []).length) return U.empty("Sem sinais de fontes.", "", "○");
   const bmap = { ok: "ok", warn: "warn", stale: "gap" };
@@ -3881,17 +3916,17 @@ function render() {
     const grave = a.n_grave || 0,
       rk = grave > 3 ? ["crit", "Crítico"] : grave > 0 ? ["high", "Atenção"] : ["ok", "Sem sinal grave"];
     board =
-      readout(heroCount("Sinais graves", grave, bandBadge(rk[0], rk[1]), "instituições sob regime do BCB, em insolvência ou frágeis"),
-        [tile("Solidez sob atenção", a.n_weak_solvency, a.min_basileia != null ? "mín. Basileia " + a.min_basileia + "%" : "prudencial",
+      readout(heroCount("Sinais graves", grave, bandBadge(rk[0], rk[1]), "instituições distintas sob regime do BCB, em insolvência ou frágeis · uma instituição pode aparecer em mais de um quadro"),
+        [tile("Solidez sob atenção", a.n_weak_solvency, a.min_basileia != null ? "mín. Basileia " + nf(a.min_basileia) + "%" : "prudencial",
               (a.n_weak_solvency || 0) > 0 ? "high" : null, "solvency"),
-         tile("Crédito em deterioração", a.n_slope_warning || 0, (a.n_npl_elevada || 0) + " com inadimplência elevada",
+         tile("Crédito em deterioração", a.n_slope_warning || 0, "PDD em alta" + (a.n_npl_elevada ? ` · à parte, ${a.n_npl_elevada} com inadimplência elevada` : ""),
               (a.n_slope_warning || 0) > 0 ? "warn" : null, "solvency"),
          tile("Regimes de resolução", a.n_resolution || 0, "liquidação · intervenção · RAET · cassação",
               (a.n_resolution || 0) > 0 ? "crit" : "ok", "resolution"),
          tile("Insolvência (confirmada)", a.n_distress || 0, "RJ / falência", (a.n_distress || 0) > 0 ? "crit" : "ok", "register"),
          tile("Incidentes Pix", a.n_pix_incidents || 0, "dados de chaves · registro do BCB", null, "pix")]) +
-      band("Solidez prudencial dos concorrentes", "Basileia + LCR + PDD/mês + inadimplência + fragilidade + tom",
-           panel("Solvência, inadimplência, trajetória & tom (mais frágil primeiro)", null, "Basileia · CET1 · PDD/mês · NPL · tom", rowsSolvency(p.solvency), { nav: "solvency", lead: true }), { lead: true }) +
+      band("Solidez prudencial dos concorrentes", "Basileia · liquidez (LCR) · PDD/tri · inadimplência · fragilidade 0–100 · tom do texto −1 a +1",
+           panel("Solvência, inadimplência, trajetória & tom (mais frágil primeiro)", null, "Basileia · capital principal · PDD/tri · inadimplência · tom", rowsSolvency(p.solvency), { nav: "solvency", lead: true }), { lead: true }) +
       band("Regimes de resolução", "liquidação extrajudicial · intervenção · RAET · cassação · BCB",
            panel("Instituições sob regime do Banco Central", (p.resolution || []).filter(inSector).length,
              "mais recente primeiro · fontes linkadas", rowsEnforcement(p.resolution), { nav: "resolution" })) +
@@ -3901,7 +3936,7 @@ function render() {
       // #397 M4: present only when /api/feed attached it (allowlisted tenant, never in feed.json)
       (p.early_warning ? band("Alerta antecipado", "faixa estatística de risco · modelo · dados públicos do BCB",
            panel(p.early_warning.title, (p.early_warning.rows || []).filter(inSector).length,
-             "faixa estatística · não é afirmação sobre a instituição", rowsEarlyWarning(p.early_warning), { nav: "early_warning" })) : "");
+             "instituições nas faixas Elevada e Observação · faixa estatística, não é afirmação sobre a instituição", rowsEarlyWarning(p.early_warning), { nav: "early_warning" })) : "");
   } else if (OFFICER === "cco") {
     // #211: client feeds withhold the operator-only integrity audit — the hero then reads the
     // client-visible severe signal (critical/high enforcement) instead of a fake "0 · Controlado".
@@ -3973,7 +4008,7 @@ function render() {
            // (the panel below is ADMIN-only) — a client tile has no panel that holds those items.
            tile("Confiança de cobertura", cc.score == null ? "—" : cc.score, ccSub, ccCls, ADMIN ? "sourceruns" : null),
            tile("Pontos cegos", nGaps, "perguntas · geral", nGaps > 0 ? "high" : "ok", "gaps")]) +
-        band("Maturidade da cobertura por setor", "breadth×depth×frescor×proveniência · inferência",
+        band("Maturidade da cobertura por setor", "amplitude · profundidade · frescor · procedência das fontes · inferência",
           `<div class="panel" data-nav="maturity"><div class="panel__bd panel__bd--flush">${maturityChart(port)}</div></div>`) +
         band("Força da proveniência por setor", "oficial → identificada",
           grid("1.2fr 1fr", [`<div class="panel"><div class="panel__bd panel__bd--flush">${provenanceChart(port)}</div></div>`,
@@ -4031,7 +4066,7 @@ function render() {
     band("Ambiente PESTLE", "político·econômico·social·tecnológico·legal·ambiental · teses validadas",
       panel("Entidades por dimensão", ofN(p.pestle, totN(p, "pestle")), "dimensão · avaliação", rowsFramework(p.pestle)));
   else if (OFFICER === "cpo") board +=
-    band("Radar de produto", "App Store vs linha de base (≥10/dia, z ≥3) · mudanças datadas em vídeos",
+    band("Radar de produto", "picos de avaliações na App Store acima do normal do app · mudanças datadas em vídeos",
       panel("Eventos de produto dos concorrentes", ((p.product_radar || {}).events || []).filter(inSector).length,
         "mais recente primeiro · fontes linkadas", rowsRadar(p.product_radar))) +
     band("Movimentos de produto", "lançamentos & ofertas · lente ofertas/produto",
@@ -4159,7 +4194,7 @@ const HOJE_LENSES = { cro: ["regulatory", "dou", "cvm_normas"], cco: ["sanctions
                       cpo: ["ofertas", "entrants", "product"] };
 function cardRow(c) {
   return { id: c.id, entity_label: c.entity_label || c.subject_label, date: c.date, threat_score: c.threat_score,
-           industries: c.industries, watched: !!c.watched, title: String(c.narrative || c.subject_label || "").slice(0, 170) };
+           industries: c.industries, watched: !!c.watched, title: clipW(c.narrative || c.subject_label, 170) };
 }
 function hojeAlerts(officer, since) {
   const lenses = HOJE_LENSES[officer];
@@ -4276,7 +4311,7 @@ function renderConselho(el) {
   const list = runs.length ? `<div class="panel__bd--flush">` + runs.map(r => `<button class="hoje-rec cs-run" data-run="${U.esc(r.run_id)}"
       aria-current="${CONSELHO.run && CONSELHO.run.run && CONSELHO.run.run.run_id === r.run_id ? "true" : "false"}">
       <span class="cs-st cs-st--${U.esc(r.status)}">${U.esc(CS_STATUS[r.status] || r.status)}</span>
-      <b>${U.esc(r.subject || r.target || "")}</b> · ${U.esc(String(r.task || "").slice(0, 120))}
+      <b>${U.esc(r.subject || r.target || "")}</b> · ${U.esc(clipW(r.task, 120))}
       <span class="hd-note"> · ${U.esc(dShort(String(r.created_at || "").slice(0, 10)))}</span></button>`).join("") + `</div>`
     : U.empty(CONSELHO.runs === null ? "Carregando…" : "Nenhum briefing ainda.", "", "○");
   let html = hojeSec("cs-novo", "Novo briefing", null, "cinco áreas, opções citadas", form) +
@@ -4390,7 +4425,7 @@ function renderHoje(el) {
   const pend = pendAll.slice(0, 5);  // #209: list 5, but count them all ("5 de 6")
   const decBody = pend.length ? `<div class="trajs">` + pend.map(([t, i]) => `<div class="traj" data-sev="${U.esc(t.severity)}" data-i="${i}">
       <div class="traj-hd"><span class="traj-t">${U.esc(t.title)}</span></div>
-      <div class="traj-b">${U.esc(String(t.briefing || "").slice(0, 220))}</div>
+      <div class="traj-b">${U.esc(clipW(t.briefing, 220))}</div>
       <div class="traj-f"><span class="hd-note">${U.esc(t.action || "")}</span><span class="spacer" style="flex:1"></span>
         <span class="nonet">sem conexão</span>
         <button data-tv="aprovado" data-i="${i}">Aprovar</button><button data-tv="rejeitado" data-i="${i}">Rejeitar</button></div></div>`).join("") + `</div>`
@@ -4653,7 +4688,7 @@ function weeklyBand() {
   const chips = Object.keys(WEEKLY_METRIC_LABEL).map(k => weeklyChip(k, w.metrics[k])).join("");
   const rows = WEEKLY_TOP.length ? WEEKLY_TOP.map((p, i) => {
     const cls = WEEKLY_SOWHAT_CLS[p.so_what] || "low";
-    return `<div class="rec" data-i="${i}"><div class="rec-t">${bandBadge(cls, p.so_what)} ${U.esc(p.entity_label || "")} — ${U.esc((p.title || "").slice(0, 160))}</div>
+    return `<div class="rec" data-i="${i}"><div class="rec-t">${bandBadge(cls, p.so_what)} ${U.esc(p.entity_label || "")} — ${U.esc(clipW(p.title, 160))}</div>
       <div class="rec-a">→ ${U.esc(p.decision.text)}${p.id ? ` · <a href="#" data-ev="${U.esc(p.id)}">evidência</a>` : ""}</div>
       <div class="cap"><button data-v="aprovado" data-i="${i}">Aprovar</button><button data-v="rejeitado" data-i="${i}">Rejeitar</button></div></div>`;
   }).join("") : U.empty("Sem prioridades na janela.", "", "○");
@@ -4738,7 +4773,10 @@ function inspectSectorEvent(id) {
   document.getElementById("drBody").innerHTML = `<div class="callout"><p><b>${U.esc(r.title || "")}</b></p>` +
     (r.summary ? `<p>${U.esc(r.summary)}</p>` : "") +
     `<p class="hd-note">Severidade ${U.esc(SECTOR_SEV_PT[r.severity] || r.severity || "—")} · ${U.esc(SECTOR_CONF_PT[r.confidence] || r.confidence || "")}` +
-    ` · ${r.n_affected || 0} ${(r.n_affected || 0) === 1 ? "entidade do setor afetada" : "entidades do setor afetadas"}</p><ol>${src}</ol></div>`;
+    // #412: a resolution regime decreed for ONE institution is not a sector-wide act.
+    (r.single_institution ? " · ato sobre uma única instituição (não é norma do setor)"
+      : r.n_affected ? ` · ${pl(r.n_affected, "entidade acompanhada no setor", "entidades acompanhadas no setor")}` : "") +
+    `</p><ol>${src}</ol></div>`;
   openDrawer(id);
   return true;
 }

@@ -5,3 +5,4 @@ https://onssa.org/docs/baas.html
 https://onssa.org/docs/celular-seguranca.html
 https://onssa.org/docs/privacy.html
 https://onssa.org/docs/terms.html
+https://onssa.org/docs/excluir-conta.html
