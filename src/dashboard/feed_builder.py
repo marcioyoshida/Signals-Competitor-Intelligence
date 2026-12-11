@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 from decimal import Decimal
 from typing import Any, Callable
 from urllib.parse import urlparse
@@ -113,7 +114,21 @@ def _score(value: Any) -> float:
 def entity_label(entity: str | None) -> str:
     if not entity:
         return "—"
-    return ENTITY_LABELS.get(entity, str(entity).replace("_", " ").title())
+    return ENTITY_LABELS.get(entity) or _slug_label(str(entity))
+
+
+# #400: a registry id with no curated label read as a slug fragment on the card title
+# ("Agrogreen-Capital", "Vgia11", "Fidc"). Separators become spaces; a B3 ticker (4 letters +
+# 1–2 digits) and the fund/legal-form acronyms are upper-cased; every other word is capitalised.
+_TICKER_RE = re.compile(r"^[a-z]{4}\d{1,2}$")
+_ACRONYMS = frozenset({"fidc", "fip", "fii", "fiagro", "fi", "fic", "sa", "s/a", "scd", "sep", "scfi",
+                       "dtvm", "ctvm", "cvm", "bcb", "ip", "cfi", "ltda", "xp", "btg", "bb", "bv"})
+
+
+def _slug_label(slug: str) -> str:
+    words = [w for w in re.split(r"[-_\s]+", slug.strip()) if w]
+    return " ".join(w.upper() if (_TICKER_RE.match(w.lower()) or w.lower() in _ACRONYMS) else
+                    w if not w.islower() else w.capitalize() for w in words) or "—"
 
 
 def display_label(entity: str | None, kind: str | None) -> str:

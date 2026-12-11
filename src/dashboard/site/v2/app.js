@@ -10,10 +10,11 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-  // ISO -> DD-MM-YYYY for display; values/keys stay ISO for sort/filter.
+  // ISO -> DD/MM/AAAA for display (#399/#400: one PT-BR format across /exec, /sample and /docs);
+  // values/keys stay ISO for sort/filter.
   function fmtDate(iso) {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
-    return m ? `${m[3]}-${m[2]}-${m[1]}` : String(iso || "");
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || "");
   }
 
   /* ---- threat tier taxonomy (shared with the live site) ---------------- */
@@ -27,7 +28,9 @@
   // A tier badge always pairs color + glyph + word (never color alone).
   function tierBadge(score) {
     const t = tierOf(score);
-    return `<span class="badge badge--${t.key}"><span class="g" aria-hidden="true">${t.g}</span>${t.label}</span>`;
+    // #400: say what the word grades — the signal's relevance in its sector, not a risk rating
+    const pct = Math.round((Number(score) || 0) * 100);
+    return `<span class="badge badge--${t.key}" title="relevância do sinal no setor: ${t.label.toLowerCase()} (${pct}/100). Compare cartões do mesmo setor; não é nota de risco."><span class="g" aria-hidden="true">${t.g}</span>${t.label}</span>`;
   }
 
   /* ---- confidence heat (0..1 -> 5 ordinal tiers) ----------------------- */
@@ -48,7 +51,11 @@
     try { return new URL(url).hostname.replace(/^www\./, ""); }
     catch (e) { return String(url || ""); }
   }
-  const sourceLabel = (url) => SOURCE_LABELS[hostOf(url)] || hostOf(url);
+  // #400: a dataset landing page is named as what it is — the open-data set, not the record
+  const sourceLabel = (url) => {
+    const h = hostOf(url), base = SOURCE_LABELS[h] || h;
+    return /\/dataset\/[^/?#]+\/?$/.test(String(url || "").split(/[?#]/)[0]) ? base + " · dados abertos" : base;
+  };
 
   /* ---- citation model (proven footnote idiom from the live site) ------- */
   // Every synthesized claim shows its clickable source. Citations with no http
@@ -95,7 +102,8 @@
   }
   const URL_RE = /https?:\/\/[^\s<>]+/g;
   function linkifyNarrative(text, model) {
-    text = String(text || "");
+    // #400: tokens from the synthesis prompt that older narratives echoed ("Source: <url>", "[NOVO]")
+    text = String(text || "").replace(/\bSources?:\s*/g, "Fonte: ").replace(/\s*\[NOVO\]/g, "");
     let out = "", last = 0, m;
     URL_RE.lastIndex = 0;
     while ((m = URL_RE.exec(text))) {

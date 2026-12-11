@@ -1713,7 +1713,7 @@
     board.innerHTML = `<div class="tiles" id="entryKpis" style="margin-bottom:var(--s4)"></div>
       <section class="band"><div class="band-hd"><span class="overline">Sinais do setor · ${esc(sector)}</span>
         <span class="rule"></span><span class="badge badge--ghost">Entry</span></div>
-        <div class="panel"><div class="panel__hd"><h2>Fatos públicos recentes</h2><span class="count">${cards.length}</span></div>
+        <div class="panel"><div class="panel__hd"><h2>Fatos públicos recentes</h2><span class="count">${cards.length} ${cards.length === 1 ? "fato" : "fatos"}</span></div>
           <div class="panel__bd panel__bd--flush panel__bd--scroll" id="entryCards"></div></div></section>
       <section class="band" id="entrySaas"><div class="band-hd"><span class="overline">Painéis executivos</span>
         <span class="rule"></span><span class="badge badge--ghost">SaaS</span></div>

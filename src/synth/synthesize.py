@@ -282,7 +282,7 @@ def _heuristic_narrative(
     if force_urls:
         for s in candidate.get("sources") or []:
             if s.get("url"):
-                parts.append(f"Source: {s['url']}")
+                parts.append(f"Fonte: {s['url']}")  # #400: PT — the model echoed "Source:" into cards
 
     return " ".join(p for p in parts if p)
 
@@ -314,7 +314,7 @@ def _dou_organ(organ: str | None) -> str:
 def _describe_signal(sig: dict[str, Any], prefix: str = "") -> str:
     lens = sig.get("_lens") or ""
     url = sig.get("url") or ""
-    alert = " [NOVO]" if sig.get("is_new") else ""
+    alert = " (novo)" if sig.get("is_new") else ""  # #400: "[NOVO]" leaked into cards as a raw tag
     head = f"{prefix}: " if prefix else ""
 
     if lens == "fatos":

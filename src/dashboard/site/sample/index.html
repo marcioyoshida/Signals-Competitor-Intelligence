@@ -130,10 +130,26 @@ function linkify(raw) {
     let url = m[0], trail = "";
     const tm = url.match(/[.,;:)\]]+$/);
     if (tm) { trail = url.slice(url.length - tm[0].length); url = url.slice(0, -tm[0].length); }
-    out += `<a href="${esc(url)}" target="_blank" rel="noopener" class="cite" title="${esc(url)}">↗</a>` + esc(trail);
+    // #399: name the source instead of a bare "↗" ("conforme divulgado em ↗.")
+    out += `<a href="${esc(url)}" target="_blank" rel="noopener" class="cite" title="${esc(url)}">${esc(srcName(url))} ↗</a>` + esc(trail);
     last = m.index + m[0].length;
   }
   return out + esc(s.slice(last));
+}
+
+// #399: source names (same labels as /exec) and one PT-BR date format (dd/mm/aaaa).
+const SRC = { "bcb.gov.br": "BCB", "dados.cvm.gov.br": "CVM", "rad.cvm.gov.br": "CVM", "cvm.gov.br": "CVM",
+  "b3.com.br": "B3", "in.gov.br": "Diário Oficial", "news.google.com": "Google Notícias",
+  "valor.globo.com": "Valor Econômico", "moneytimes.com.br": "Money Times" };
+function srcName(url) {
+  let h = "";
+  try { h = new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return "fonte"; }
+  const base = SRC[h] || h;
+  return /\/dataset\/[^/?#]+\/?$/.test(String(url).split(/[?#]/)[0]) ? base + " · dados abertos" : base;
+}
+function fmtDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || "");
 }
 
 function renderGate(feed) {
@@ -146,13 +162,17 @@ function renderGate(feed) {
     bits.push(`<b>${w.cards}</b> sinais adicionais neste mesmo setor, além dos ${(feed.feed || []).length} acima`);
   if (w.entities > 0)
     bits.push(`<b>${w.entities}</b> entidades acompanhadas que não aparecem nesta amostra`);
-  bits.push(`os outros <b>quatro</b> setores do plano Entry`);
+  bits.push(`a escolha do seu setor entre os <b>cinco</b> elegíveis do plano Entry (um setor por conta)`);
   bits.push(`o resumo semanal por e-mail, toda segunda-feira`);
 
+  // #399: the derived layers held back here are NOT Entry features — they are the SaaS plan
+  // (same list as /docs/ "O que não está incluído no Entry" and the Entry board's SaaS panel).
   document.getElementById("gate").innerHTML =
     `<div style="color:var(--ink2);font-size:14px">A amostra acima é um recorte deliberado: ` +
     `um setor, os sinais mais recentes, sem as camadas derivadas. O plano Entry inclui:</div>` +
-    `<ul>${[...secs, ...bits].map(t => `<li>${t}</li>`).join("")}</ul>`;
+    `<ul>${bits.map(t => `<li>${t}</li>`).join("")}</ul>` +
+    (secs.length ? `<div style="color:var(--ink2);font-size:14px;margin-top:10px">Só nos planos SaaS (licenciados por setor):</div>` +
+      `<ul>${secs.map(t => `<li>${t}</li>`).join("")}</ul>` : "");
 }
 
 function render(feed) {
@@ -161,11 +181,13 @@ function render(feed) {
   document.getElementById("sub").textContent = label;
   document.getElementById("foot-ind").textContent = label;
   document.title = `Onça — Amostra pública: ${label}`;
-  document.getElementById("asof").textContent = `dados de ${feed.as_of || "—"}`;
+  document.getElementById("asof").textContent = `dados de ${feed.as_of ? fmtDate(feed.as_of) : "—"}`;
 
   const k = feed.kpis || {};
+  // #399: count what the page shows — "Alertas" read 0 (the latest day's alerts) beside 4 cards marked alerta
+  const shown = feed.feed || [];
   document.getElementById("kpis").innerHTML = [
-    ["Sinais na amostra", k.narratives_total], ["Alertas", k.alerts_latest],
+    ["Sinais na amostra", shown.length], ["Alertas na amostra", shown.filter(c => c.is_alert).length],
     ["Entidades", k.entities_tracked], ["Fontes", k.sources],
   ].map(([l, n]) => `<div class="kpi"><div class="n">${n ?? 0}</div><div class="l">${esc(l)}</div></div>`).join("");
 
@@ -181,13 +203,13 @@ function render(feed) {
       return `<article class="card ${sev(s)}">
         <h3>${esc(c.entity_label || c.entity || c.kind || "Sinal")}</h3>
         <div class="sub">
-          <span>${esc(c.date || "")}</span>
-          <span class="score">score ${s.toFixed(2)}</span>
+          <span>${esc(fmtDate(c.date))}</span>
+          <span class="score" title="relevância do sinal no setor, de 0 a 100 (não é nota de risco)">relevância ${Math.round(s * 100)}/100</span>
           ${c.is_alert ? '<span class="alert">● alerta</span>' : ""}
         </div>
-        <p>${linkify(c.narrative || "")}</p>
+        <p>${linkify(String(c.narrative || "").replace(/\bSources?:\s*/g, "Fonte: ").replace(/\s*\[NOVO\]/g, ""))}</p>
         <div class="foot">
-          ${cite && cite.url ? `<a class="cite" href="${esc(cite.url)}" target="_blank" rel="noopener">fonte ↗</a>` : ""}
+          ${cite && cite.url ? `<a class="cite" href="${esc(cite.url)}" target="_blank" rel="noopener">fonte: ${esc(cite.label || srcName(cite.url))} ↗</a>` : ""}
         </div>
       </article>`;
     }).join("");
