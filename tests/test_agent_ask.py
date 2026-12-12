@@ -583,7 +583,9 @@ def test_liquidacao_extrajudicial_question_keeps_kb():
 
     def kb(q):
         kb_calls.append(q)
-        return [{"id": "kb:0", "title": "Ato BCB — liquidação extrajudicial da Trustee DTVM"}]
+        # #414: a regime question sees only RECENT dated KB documents (this month's decree)
+        return [{"id": "kb:0", "title": "Ato BCB — liquidação extrajudicial da Trustee DTVM",
+                 "date": __import__("datetime").date.today().isoformat()}]
 
     def conv(user, system=None, max_tokens=700):
         return "O BCB decretou a liquidação extrajudicial [kb:0]."

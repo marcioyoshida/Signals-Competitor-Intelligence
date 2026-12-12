@@ -253,8 +253,33 @@ _CLASSIFICATION_CUES = {
 # ACT (the KB holds the DOU ato), and the cue switched the KB off for every such question.
 # "recuperação extrajudicial" still trips the gate via "recuperacao".
 _DISTRESS_CUES = {
-    "recuperacao", "falencia", "falida", "insolvencia", "distress",
+    "recuperacao", "falencia", "falida", "insolvencia", "distress", "insolvente", "insolventes",
 }
+# #414: the BCB resolution regimes the distress store also holds (liquidacao_extrajudicial, raet,
+# intervencao). Live 12-11 "quais instituições estão em liquidação extrajudicial?" missed the
+# store-only path and listed 2012/2016 REF report mentions as current. A regime question grounds
+# its cards on the store; the KB stays open ONLY for recent documents — a decree of this month is
+# a regulator's act (#190), a 2016 report chapter is history.
+_REGIME_CUES = {"extrajudicial", "raet", "liquidada", "liquidadas", "liquidado", "liquidados"}
+# Bare "liquidação" / "intervenção" are everyday market words (Pix settlement, "liquidação em
+# D+1", FX "intervenção cambial"): they mark a distress question only in status phrasing.
+_DISTRESS_STATUS_RE = re.compile(
+    r"\b(?:em|sob|entrou em|entraram em|decret\w*|regime de)\s+(?:(?:uma|a|o)\s+)?"
+    r"(?:liquidacao|intervencao)\b(?!\s+(?:cambial|no cambio|no mercado|de pagamentos|financeira))"
+    r"|\bcassac\w*\s+d[ae]s?\s+(?:autorizacao|licenca|registro|funcionamento)")
+
+
+def regime_intent(q: str) -> bool:
+    """A question about a BCB resolution regime (liquidação extrajudicial, intervenção, RAET)."""
+    return bool(set(_tokens(q)) & _REGIME_CUES) or bool(_DISTRESS_STATUS_RE.search(_fold(q)))
+
+
+def distress_intent(q: str) -> bool:
+    """Is this a question about an institution's distress STATUS (RJ, falência, or a resolution
+    regime)? Its cards come only from the distress store, never news cards (#33) — defamation
+    guard. RJ/falência questions also never see the KB; regime questions see only recent KB
+    documents (see ``answer``)."""
+    return bool(set(_tokens(q)) & _DISTRESS_CUES) or regime_intent(q)
 
 
 # "What changed (this week) in my scope?" — a question about RECENCY, not a topic. These words
@@ -398,10 +423,10 @@ def select_grounding(
         return (cards, "digest") if with_mode else cards
     classification_intent = bool(q_toks & _CLASSIFICATION_CUES)
     alert_intent = bool(q_toks & _ALERT_CUES)
-    distress_intent = bool(q_toks & _DISTRESS_CUES)
+    is_distress = distress_intent(q)
     # #405: "sinais regulatórios desta semana" — the window's regulatory acts only. A distress
     # question keeps its own store-only path (defamation guard) and never comes here.
-    if not distress_intent and regulatory_digest_intent(q):
+    if not is_distress and regulatory_digest_intent(q):
         cards = [_compact_card(c) for c in _regulatory_digest(q, feed, scope=scope, limit=limit)]
         return (cards, "reg-digest") if with_mode else cards
     # ADR #34 Phase 2: the question's topic intent (regulacao/pagamentos/…) — a
@@ -422,7 +447,7 @@ def select_grounding(
         # issue #33: a distress-status question must not see news cards. A B3
         # market-color narrative that names Braskem's RJ would otherwise rank
         # (keyword overlap) and get restated as FATO about the card's entity.
-        if distress_intent and not _is_distress_card(card):
+        if is_distress and not _is_distress_card(card):
             continue
         blob = _card_blob(card)
         blob_toks = set(re.findall(r"[a-z0-9]{3,}", blob))
@@ -450,7 +475,7 @@ def select_grounding(
         if classification_intent and str(card.get("id") or "").startswith("fact:"):
             score += 5.0
             relevant = True
-        if distress_intent and _is_distress_card(card):
+        if is_distress and _is_distress_card(card):
             score += 8.0
             relevant = True
         if alert_intent and card.get("is_alert"):
@@ -1785,13 +1810,14 @@ def answer(
     kb_snippets: list[dict[str, Any]] = []
     # issue #33: KB Retrieve over narratives would reintroduce the same
     # third-party-distress news the store filter just dropped.
-    distress_intent = bool(set(_tokens(q)) & _DISTRESS_CUES)
+    is_distress = distress_intent(q)
+    is_regime = regime_intent(q) and not (set(_tokens(q)) & _DISTRESS_CUES)
     alert_intent = bool(set(_tokens(q)) & _ALERT_CUES) and any(c.get("is_alert") for c in feed_cards)
     # A scope digest ("o que mudou esta semana no meu escopo?") is answered from the scope's
     # recent cards only: semantic KB hits for "mudou" are documents ABOUT change (a 2018 law
     # amendment), not what changed this week — and they aren't scoped to the tenant's window.
     # The same holds for a regulatory digest (#405): KB acts aren't bounded to the window.
-    if kb_retrieve is not None and not distress_intent and not alert_intent and mode not in ("digest", "reg-digest", "follow-up"):
+    if kb_retrieve is not None and (is_regime or not is_distress) and not alert_intent and mode not in ("digest", "reg-digest", "follow-up"):
         try:
             named = named_entities(kb_q, feed, scope)
             if named and _accepts_entities(kb_retrieve):
@@ -1800,6 +1826,8 @@ def answer(
                 kb_snippets = kb_retrieve(kb_q) or []
         except Exception as exc:  # pragma: no cover - KB best-effort
             print(f"Warning: KB retrieve skipped: {exc}")
+        kb_snippets = (recent_snippets(kb_snippets) if is_regime
+                       else drop_stale_regime_snippets(kb_snippets))
 
     if not cards and not kb_snippets:
         return {"answer": NO_GROUND_TEXT, "refused": False, "grounded": False,
@@ -1988,6 +2016,55 @@ def kb_snippets_from_results(results: list[dict[str, Any]], *, max_chars: int = 
             "score": r.get("score"),
         })
     return out
+
+
+# #414 defence in depth: an old document naming an institution's resolution regime is history,
+# not status. A question that reaches the KB without distress intent may still be answered with
+# such a line in the present tense ("estão em liquidação", from a 2016 REF chapter).
+KB_REGIME_MAX_AGE_DAYS = 365
+_REGIME_TEXT_RE = re.compile(
+    r"\b(?:em|sob)\s+(?:regime de\s+)?(?:liquidacao|intervencao|recuperacao judicial)\b"
+    r"(?!\s+(?:cambial|no cambio|de pagamentos|financeira))"
+    r"|\bdecret\w*\s+(?:a\s+|sua\s+)?(?:liquidacao|intervencao|falencia)\b"
+    r"|\b(?:liquidad[ao]s?|falid[ao]s?)\s+extrajudicialmente\b|\braet\b"
+    r"|\bregime de administracao especial\b|\bliquidacao extrajudicial d[aoe]s?\b")
+
+
+def drop_stale_regime_snippets(snippets: list[dict[str, Any]], *, today: Any = None,
+                               max_age_days: int = KB_REGIME_MAX_AGE_DAYS) -> list[dict[str, Any]]:
+    """Drop KB snippets older than ``max_age_days`` (or undated) whose text names a distress /
+    resolution regime: only the distress store may ground "X está em liquidação"."""
+    import datetime as _dt
+
+    today = today or _dt.date.today()
+    out = []
+    for s in snippets or []:
+        blob = _fold(" ".join(str(s.get(k) or "") for k in ("subject", "title")))
+        if _REGIME_TEXT_RE.search(blob):
+            age = _age_days(s, today)
+            if age is None or age > max_age_days:
+                continue
+        out.append(s)
+    return out
+
+
+def _age_days(s: dict[str, Any], today: Any) -> int | None:
+    import datetime as _dt
+
+    try:
+        return (today - _dt.date.fromisoformat(str(s.get("date") or "")[:10])).days
+    except ValueError:
+        return None
+
+
+def recent_snippets(snippets: list[dict[str, Any]], *, today: Any = None,
+                    max_age_days: int = KB_REGIME_MAX_AGE_DAYS) -> list[dict[str, Any]]:
+    """#414: a resolution-regime question may cite only dated KB documents from the last
+    ``max_age_days`` — this month's decree, never an old report's list of liquidated banks."""
+    import datetime as _dt
+
+    today = today or _dt.date.today()
+    return [s for s in snippets or [] if (a := _age_days(s, today)) is not None and a <= max_age_days]
 
 
 def kb_header(s: dict[str, Any]) -> str:
