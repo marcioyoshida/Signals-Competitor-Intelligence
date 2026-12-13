@@ -187,3 +187,32 @@ def public_paths_js(site_root, prefixes=("/docs", "/sample")) -> str:
         "      headers: { location: { value: loc } } };\n"
         "  }\n"
     )
+
+
+# #401: the basic-auth challenge's BODY. A visitor who cancels the browser's password prompt sees
+# this instead of a blank page: what the area is and where to go next (same copy and look as
+# /403.html, inlined — the 401 is answered at the edge before any S3 object). Needs the
+# cloudfront-js-2.0 runtime (1.0 functions cannot return a body). No data, no secrets; kept small (the whole function must stay under CloudFront's 10 KB).
+UNAUTHORIZED_HTML = (
+    '<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Acesso restrito · Onça</title>'
+    "<style>:root{color-scheme:light dark}body{max-width:30rem;margin:15vh auto;padding:0 1.5rem;"
+    "font:16px/1.5 system-ui,sans-serif}p{opacity:.75}a{color:#9a6b1f;font-weight:600;margin-right:1.2rem}"
+    "@media (prefers-color-scheme:dark){a{color:#d9a548}}</style>"
+    "<h1>Acesso restrito</h1><p>Esta área é exclusiva da equipe de operação da Onça. "
+    "Clientes entram pelo painel executivo.</p>"
+    '<a href="/exec">Painel executivo</a><a href="/pricing.html">Planos</a><a href="/">Início</a>'
+)
+
+
+def unauthorized_js() -> str:
+    """The basic-auth 401 ``return`` statement (needs a cloudfront-js-2.0 function)."""
+    import json
+
+    return (
+        "    // #401: a body for the cancelled prompt (infra/edge_policy.py unauthorized_js).\n"
+        "    return { statusCode: 401, statusDescription: 'Unauthorized',\n"
+        "      headers: { 'www-authenticate': { value: 'Basic realm=\"Onca Warroom\"' },\n"
+        "        'content-type': { value: 'text/html; charset=utf-8' }, 'cache-control': { value: 'no-store' } },\n"
+        f"      body: {{ encoding: 'text', data: {json.dumps(UNAUTHORIZED_HTML, ensure_ascii=False)} }} }};\n"
+    )

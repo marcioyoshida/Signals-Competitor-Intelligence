@@ -11,7 +11,8 @@ import os
 from pathlib import Path
 
 import yaml
-from edge_policy import apex_public_js, exec_exemption_js, public_paths_js, share_link_js, site_paths_js
+from edge_policy import (apex_public_js, exec_exemption_js, public_paths_js, share_link_js, site_paths_js,
+                         unauthorized_js)
 from bedrock_profiles import model_profiles
 from identity import DEMO_TENANTS, build_identity_pool, build_managed_login_branding
 from aws_cdk import App, ArnFormat, CfnOutput, CfnTag, Duration, RemovalPolicy, SecretValue, Size, Stack, Tags
@@ -716,8 +717,7 @@ class OncaPrototypeStack(Stack):
                 f'  var expected = "Basic {basic}";\n'
                 + apex_public_js() +
                 "  if (!h.authorization || h.authorization.value !== expected) {\n"
-                "    return { statusCode: 401, statusDescription: 'Unauthorized',\n"
-                "      headers: { 'www-authenticate': { value: 'Basic realm=\"Onca Warroom\"' } } };\n"
+                + unauthorized_js() +
                 "  }\n"
                 "  if (redir) { return { statusCode: redir === '/404.html' ? 302 : 301, statusDescription: 'Redirect',\n"
                 "    headers: { location: { value: redir } } }; }\n"
@@ -763,6 +763,9 @@ class OncaPrototypeStack(Stack):
                 "  return r;\n"
                 "}\n"
             ),
+            # #401: js-2.0 so the 401 can carry a body (1.0 cannot). 2.0 runs this ES5 code
+            # unchanged; its twin has served the multi-tenant template on 2.0 since #306.
+            runtime=cloudfront.FunctionRuntime.JS_2_0,
         )
 
         # Custom domain (onssa.org, registered/hosted in Cloudflare). The ACM cert

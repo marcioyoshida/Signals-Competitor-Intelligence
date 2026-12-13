@@ -165,3 +165,28 @@ def test_share_path_redirects_to_exec_and_nothing_else():
                   "/c/0123456789abcdef/x", "/cx/0123456789abcdef", "/exec", "/c/%2e%2e/feed.json"):
         assert _run_share(other) is None, other
 
+
+
+# --- #401 the basic-auth 401 carries a body with a way out -------------------------------------
+def _run_401():
+    import json, subprocess
+    js = ("function f() {\n" + edge_policy.unauthorized_js() + "}\nconsole.log(JSON.stringify(f()));\n")
+    return json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+
+
+def test_unauthorized_response_keeps_the_challenge_and_adds_a_body():
+    resp = _run_401()
+    assert resp["statusCode"] == 401
+    assert resp["headers"]["www-authenticate"]["value"] == 'Basic realm="Onca Warroom"'
+    assert resp["headers"]["content-type"]["value"].startswith("text/html")
+    assert resp["body"]["encoding"] == "text"
+    html = resp["body"]["data"]
+    for href in ('href="/exec"', 'href="/pricing.html"', 'href="/"'):
+        assert href in html
+    assert "Acesso restrito" in html and "/app" not in html      # never links an ops-only area
+
+
+def test_unauthorized_body_is_small_and_static():
+    assert len(edge_policy.unauthorized_js().encode()) < 1200     # the whole function must stay < 10 KB
+    html = edge_policy.UNAUTHORIZED_HTML
+    assert "<script" not in html and "feed" not in html and "http" not in html
