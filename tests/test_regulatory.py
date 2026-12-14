@@ -184,8 +184,13 @@ def test_canonical_link_is_the_regulator_page_for_the_instrument():
     c = regulatory.canonical_link("res-cmn-5304", "Resolução CMN 5304")
     assert c and "numero=5304" in c["url"] and "bcb.gov.br" in c["url"]
     assert "Resolu" in c["url"] and "CMN" in c["url"] and c["source"] == "BCB"
-    # a type without a stable canonical page (CVM) -> no fabricated link
-    assert regulatory.canonical_link("res-cvm-175", "Resolução CVM 175") is None
+    # CVM: its own per-resolution page, number zero-padded to 3 (#380)
+    cvm = regulatory.canonical_link("res-cvm-175", "Resolução CVM 175")
+    assert cvm["url"] == "https://conteudo.cvm.gov.br/legislacao/resolucoes/resol175.html"
+    assert cvm["source"] == "CVM" and cvm["canonical"]
+    assert regulatory.canonical_link("res-cvm-50", "Resolução CVM 50")["url"].endswith("/resol050.html")
+    # a type without a stable canonical page -> no fabricated link
+    assert regulatory.canonical_link("res-susep-103", "Resolução SUSEP 103") is None
     assert regulatory.canonical_link("regulamento-pix", "Regulamento do Pix") is None
 
 
@@ -275,7 +280,8 @@ def test_cvm_page_citation_matches_its_own_number_only():
         {"url": "https://www.in.gov.br/web/dou/-/portaria-mf-n-3.127-de-22-de-outubro-de-2026-739879143"},
     ]}]
     urls = [c["url"] for c in regulatory._instrument_citations("res-cvm-249", "Resolução CVM 249", drivers)]
-    assert urls == ["http://www.cvm.gov.br/legislacao/resolucoes/resol249.html"]
+    # the canonical page first; the source's own www.cvm.gov.br link to it is the same page
+    assert urls == ["https://conteudo.cvm.gov.br/legislacao/resolucoes/resol249.html"]
     assert regulatory._cite_matches_instrument({"url": "http://x.cvm.gov.br/resol248.html"}, "248")
     assert not regulatory._cite_matches_instrument({"url": "http://x.cvm.gov.br/resol248.html"}, "249")
 
@@ -338,5 +344,11 @@ def test_lifecycle_cards_of_sibling_acts_get_their_own_page():
                  "summary": "Resoluções CVM 248 e 249 publicadas."}]
     got = {k: [c["url"] for c in regulatory._instrument_citations(k, k, list(reversed(timeline)))]
            for k in ("res-cvm-248", "res-cvm-249")}
-    assert got["res-cvm-248"] == ["http://www.cvm.gov.br/legislacao/resolucoes/resol248.html"]
-    assert got["res-cvm-249"] == ["http://www.cvm.gov.br/legislacao/resolucoes/resol249.html"]
+    assert got["res-cvm-248"] == ["https://conteudo.cvm.gov.br/legislacao/resolucoes/resol248.html"]
+    assert got["res-cvm-249"] == ["https://conteudo.cvm.gov.br/legislacao/resolucoes/resol249.html"]
+
+
+def test_cvm_padded_page_matches_its_number():
+    # CVM pads to 3 digits: a source's resol050.html is CVM 50, not a stranger
+    assert regulatory._cite_matches_instrument({"url": "http://www.cvm.gov.br/legislacao/resolucoes/resol050.html"}, "50")
+    assert not regulatory._cite_matches_instrument({"url": "http://www.cvm.gov.br/legislacao/resolucoes/resol050.html"}, "5")

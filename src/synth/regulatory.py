@@ -553,6 +553,8 @@ _INSTRUMENT_TIPO = {
     "circ": ("bcb", "Circular"),
     "comunicado": ("bcb", "Comunicado"),
 }
+_CVM_RESOL_URL = "https://conteudo.cvm.gov.br/legislacao/resolucoes/resol"
+_CVM_RESOL_PAGE = re.compile(r"cvm\.gov\.br/legislacao/resolucoes/resol(\d+)\.html")
 
 # Affected-domain -> FS industry taxonomy slugs (the cohort a sector rule acts on).
 # Industry-level nexus is deterministic; per-ENTITY compliance blast-radius is #28.
@@ -653,6 +655,11 @@ def canonical_link(instrument_key: str, label: str) -> dict[str, Any] | None:
     if not num:
         return None
     prefix = instrument_key.rsplit("-", 1)[0]
+    if prefix == "res-cvm":
+        # #380: CVM's own page per resolution, number zero-padded to 3 (resol001.html); an
+        # unknown number is HTTP 410 there, so a mis-keyed act never lands on another rule.
+        return {"url": f"{_CVM_RESOL_URL}{int(num):03d}.html", "source": "CVM",
+                "title": f"{label} — norma oficial (CVM)", "canonical": True}
     info = _INSTRUMENT_TIPO.get(prefix)
     if not info:
         return None
@@ -673,6 +680,9 @@ def _cite_matches_instrument(c: dict[str, Any], num: str) -> bool:
     m = re.search(r"numero=(\d+)", blob)
     if m:
         return m.group(1) == num
+    m = _CVM_RESOL_PAGE.search(blob)  # CVM pads to 3 digits: resol050.html IS CVM 50
+    if m:
+        return int(m.group(1)) == int(num)
     # #380: digit lookarounds, not \b — a CVM page is `resol248.html` (no word boundary between
     # "l" and "2"), so \b never matched it and every CVM card fell back to a driver's grab-bag.
     if "gov.br" in blob and _num_pattern(num).search(blob):
@@ -751,7 +761,11 @@ def _instrument_citations(instrument_key: str, label: str,
     def _dedup_key(u: Any) -> str:
         s = str(u or "").lower()
         m = re.search(r"exibenormativo\?.*numero=(\d+)", s)
-        return f"bcb-normativo:{m.group(1)}" if m else s.replace("+", "%20")
+        if m:
+            return f"bcb-normativo:{m.group(1)}"
+        # www.cvm.gov.br (http) redirects to conteudo.cvm.gov.br — one page, one citation
+        m = _CVM_RESOL_PAGE.search(s)
+        return f"cvm-resol:{int(m.group(1))}" if m else s.replace("+", "%20")
     canon = canonical_link(instrument_key, label)
     if canon:
         out.append(canon)
