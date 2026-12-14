@@ -261,3 +261,82 @@ def test_emit_on_change_suppresses_unchanged_and_refires_on_new_deadline():
     got = [c for c in regulatory.nominate([moved, prior], as_of="2026-08-23")
            if c["instrument"] == "in-bcb-770"]
     assert len(got) == 1 and got[0]["deadline"] == "2026-12-31"
+
+
+# --- #380: radar lead and citations belong to the card's own act --------------------------
+
+def test_cvm_page_citation_matches_its_own_number_only():
+    # resol248.html has no \b between "l" and "2" — the old matcher missed it and the card
+    # fell back to the first driver's whole citation list (CVM 249 card led with resol248).
+    drivers = [{"citations": [
+        {"url": "http://www.cvm.gov.br/legislacao/resolucoes/resol248.html"},
+        {"url": "http://www.cvm.gov.br/legislacao/resolucoes/resol249.html"},
+        {"url": "https://www.in.gov.br/web/dou/-/edital-n-777-de-14-de-outubro-de-2026.-738822295"},
+        {"url": "https://www.in.gov.br/web/dou/-/portaria-mf-n-3.127-de-22-de-outubro-de-2026-739879143"},
+    ]}]
+    urls = [c["url"] for c in regulatory._instrument_citations("res-cvm-249", "Resolução CVM 249", drivers)]
+    assert urls == ["http://www.cvm.gov.br/legislacao/resolucoes/resol249.html"]
+    assert regulatory._cite_matches_instrument({"url": "http://x.cvm.gov.br/resol248.html"}, "248")
+    assert not regulatory._cite_matches_instrument({"url": "http://x.cvm.gov.br/resol248.html"}, "249")
+
+
+def test_cvm_page_never_cites_a_same_numbered_bcb_act():
+    drivers = [{"narrative": "A Resolução BCB 248 trata de câmbio.", "citations": [
+        {"url": "http://www.cvm.gov.br/legislacao/resolucoes/resol248.html"},
+        {"url": "https://news.example.com/bcb-248"}]}]
+    urls = [c["url"] for c in regulatory._instrument_citations("res-bcb-248", "Resolução BCB 248", drivers)]
+    assert not any("cvm.gov.br" in u for u in urls)
+
+
+def test_radar_lead_is_about_the_named_instrument():
+    roundup = {"threat_score": 0.9, "narrative": (
+        "Recentemente, foram publicadas importantes normativas que impactarão o setor financeiro "
+        "brasileiro. A PORTARIA MF Nº 3.127, DE 22 DE OUTUBRO DE 2026 estabelece novas diretrizes "
+        "para a gestão de recursos públicos. A Resolução CVM 248 altera regras de fundos.")}
+    lead = regulatory._lead_for("res-cvm-248", [roundup])
+    assert "3.127" not in lead and "CVM 248" in lead
+    # an instrument the drivers never name in a sentence -> no lead at all, never a stranger's
+    assert regulatory._lead_for("res-cvm-249", [roundup]) == ""
+    # same number, other regulator: "CVM 248" does not name res-bcb-248
+    assert regulatory._lead_for("res-bcb-248", [roundup]) == ""
+    # a 4-digit number matches the pt-BR thousands-dot spelling
+    assert "5.304" in regulatory._lead_for("res-cmn-5304", [{"narrative": "A Resolução CMN nº 5.304 entra em vigor."}])
+
+
+def test_radar_lead_prefers_the_acts_own_intake_and_never_cuts_mid_word():
+    long_own = "RESOLUÇÃO CVM Nº 253, DE 30 DE NOVEMBRO DE 2026. " + "Dispõe sobre fundos de investimento " * 12
+    drivers = [{"narrative": "A Susep anunciou manutenção. Enquanto isso, a Resolução CVM 253 vigora."},
+               {"act_intake": True, "instrument_key": "res-cvm-253", "narrative": long_own}]
+    lead = regulatory._lead_for("res-cvm-253", drivers)
+    assert lead.startswith("RESOLUÇÃO CVM Nº 253") and lead.endswith("…") and len(lead) <= 221
+    assert lead[:-1].rstrip() == lead[:-1] and not lead[:-1].endswith(("investiment", "fund"))
+
+
+def test_radar_card_from_a_roundup_does_not_open_with_another_act():
+    roundup = {"threat_score": 0.9, "date": "2026-12-10", "narrative": (
+        "A Susep anunciou uma manutenção programada em seus sistemas. Enquanto isso, a "
+        "Resolução CVM 253 entrou em vigor. A Resolução SUSEP nº 103 atualiza regras de seguros."),
+        "citations": [{"url": "http://www.cvm.gov.br/legislacao/resolucoes/resol252.html"},
+                      {"url": "http://www.cvm.gov.br/legislacao/resolucoes/resol253.html"},
+                      {"url": "https://news.google.com/rss/articles/abc"}]}
+    cand = {"instrument": "res-susep-103", "label": "Resolução SUSEP 103",
+            "domain": "Seguros & previdência", "drivers": [roundup], "mentions": 1,
+            "latest": "2026-12-10", "signature": "Resolução SUSEP 103|", "deadline": None}
+    card = regulatory.build_narrative(cand)
+    head = card["narrative"].split(" Afeta:")[0]
+    assert "Susep anunciou" not in head and "CVM 253" not in head and "SUSEP nº 103" in head
+    urls = [c["url"] for c in card["citations"]]
+    # nothing names SUSEP 103 -> the naming driver's news sources, never another act's CVM page
+    assert urls == ["https://news.google.com/rss/articles/abc"]
+
+
+def test_lifecycle_cards_of_sibling_acts_get_their_own_page():
+    shared = [{"url": "https://www.in.gov.br/web/dou/-/portaria-spa/mf-n-3.170-de-27-de-outubro-de-2026-740677150"},
+              {"url": "http://www.cvm.gov.br/legislacao/resolucoes/resol249.html"},
+              {"url": "http://www.cvm.gov.br/legislacao/resolucoes/resol248.html"}]
+    timeline = [{"date": "2026-10-14", "stage": "publicacao", "citations": shared,
+                 "summary": "Resoluções CVM 248 e 249 publicadas."}]
+    got = {k: [c["url"] for c in regulatory._instrument_citations(k, k, list(reversed(timeline)))]
+           for k in ("res-cvm-248", "res-cvm-249")}
+    assert got["res-cvm-248"] == ["http://www.cvm.gov.br/legislacao/resolucoes/resol248.html"]
+    assert got["res-cvm-249"] == ["http://www.cvm.gov.br/legislacao/resolucoes/resol249.html"]

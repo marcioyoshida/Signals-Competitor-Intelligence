@@ -673,9 +673,69 @@ def _cite_matches_instrument(c: dict[str, Any], num: str) -> bool:
     m = re.search(r"numero=(\d+)", blob)
     if m:
         return m.group(1) == num
-    if "gov.br" in blob and re.search(rf"\b{re.escape(num)}\b", blob):
+    # #380: digit lookarounds, not \b — a CVM page is `resol248.html` (no word boundary between
+    # "l" and "2"), so \b never matched it and every CVM card fell back to a driver's grab-bag.
+    if "gov.br" in blob and _num_pattern(num).search(blob):
         return True
     return False
+
+
+def _num_pattern(num: str) -> "re.Pattern[str]":
+    """The instrument number as a standalone digit run (pt-BR thousands dot optional)."""
+    core = re.escape(num) if len(num) < 4 else re.escape(num[:-3]) + r"\.?" + num[-3:]
+    return re.compile(rf"(?<!\d){core}(?!\d)")
+
+
+# A regulator's own site only publishes its own acts: a CVM page is never a BCB/CMN act and
+# vice versa, so a number match across hosts (res-bcb-248 vs resol248.html) is a stranger.
+_HOST_REGULATORS = (("cvm.gov.br", ("cvm",)), ("bcb.gov.br", ("bcb", "cmn")),
+                    ("susep.gov.br", ("susep", "cnsp")), ("ans.gov.br", ("ans",)))
+
+
+def _host_mismatch(c: dict[str, Any], instrument_key: str) -> bool:
+    url = str(c.get("url") or c.get("id") or "").lower()
+    regs = set((instrument_key or "").rsplit("-", 1)[0].split("-"))
+    if not regs.intersection(o for _h, owns in _HOST_REGULATORS for o in owns):
+        return False  # comunicado-…, lei-…: no issuer in the key, nothing to cross-check
+    for host, owns in _HOST_REGULATORS:
+        if host in url:
+            return not regs.intersection(owns)
+    return False
+
+
+def _names_instrument(text: str, instrument_key: str) -> bool:
+    """The same type+number matcher nomination uses — so "CVM 248" never names res-bcb-248
+    and a stray "103 operadoras" never names res-susep-103."""
+    return any(m[0] == instrument_key
+               for m in _mentions(_norm(text), include_comunicados=True, own_only=True))
+
+
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ\"“(])")
+
+
+def _clip(text: str, limit: int) -> str:
+    """At most ``limit`` chars, cut at a word boundary with "…" — never mid-word."""
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(",;:—-") + "…"
+
+
+def _lead_for(instrument_key: str, drivers: list[dict[str, Any]], limit: int = 220) -> str:
+    """#380: the card's lead must be ABOUT the instrument. A roundup driver ("foram publicadas
+    diversas normas… A PORTARIA MF Nº 3.127…") names it only mid-text, so its first 220 chars
+    described another act. Prefer the act's own intake card, then the first sentence in any
+    driver that names the instrument; else no lead (never a stranger's)."""
+    for d in drivers:
+        if d.get("act_intake") and d.get("instrument_key") == instrument_key:
+            own = (d.get("narrative") or "").strip()
+            if own:
+                return _clip(own, limit)
+    for d in drivers:
+        for sent in _SENTENCE_SPLIT.split((d.get("narrative") or "").strip()):
+            if _names_instrument(sent, instrument_key):
+                return _clip(sent, limit)
+    return ""
 
 
 def _instrument_citations(instrument_key: str, label: str,
@@ -697,18 +757,25 @@ def _instrument_citations(instrument_key: str, label: str,
         out.append(canon)
         seen.add(_dedup_key(canon["url"]))
     for c in _agg_citations(drivers):
-        if not _cite_matches_instrument(c, num):
+        if not _cite_matches_instrument(c, num) or _host_mismatch(c, instrument_key):
             continue
         u = c.get("url") or c.get("id")
         if _dedup_key(u) in seen:
             continue
         seen.add(_dedup_key(u))
         out.append(c)
-    # No canonical page and nothing matched (e.g. a CVM instrument) — fall back to the
-    # single strongest driver's citations, not the whole aggregate.
-    if not out and drivers:
-        out = _agg_citations(drivers[:1])
-    return out
+    if out or not drivers:
+        return out
+    # #380: no canonical page and no link names the act. Cite the sources of the driver that
+    # actually names it (that text is the evidence), minus regulator-site links — a gov.br page
+    # that didn't match above is another act's page. Only if that leaves nothing, keep that
+    # driver's sources as provenance (no uncited cards), never a roundup's first-driver bag.
+    def _text(d: dict[str, Any]) -> str:
+        return str(d.get("narrative") or d.get("summary") or "")
+    naming = next((d for d in drivers if _names_instrument(_text(d), instrument_key)), drivers[0])
+    own = _agg_citations([naming])
+    news = [c for c in own if "gov.br" not in str(c.get("url") or c.get("id") or "").lower()]
+    return news or own
 
 
 # An ANS rule binds the health-plan operators ANS registers. The ANS IGR store (#140) already
@@ -762,9 +829,9 @@ def build_narrative(cand: dict[str, Any], *, change_record: dict[str, Any] | Non
         source_ids.extend(d.get("source_ids") or [])
 
     head = f"Radar regulatório — {label}."
-    lead = (drivers[0].get("narrative") or "").strip() if drivers else ""
+    lead = _lead_for(cand["instrument"], drivers)
     if lead:
-        head += f" {lead[:220]}"
+        head += f" {lead}" + ("" if lead.endswith((".", "…", "!", "?")) else ".")
     if deadline:
         try:
             dd = feature_store._parse(deadline).strftime("%d/%m/%Y")
