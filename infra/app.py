@@ -4218,6 +4218,8 @@ class OncaPrototypeStack(Stack):
         if pretoken_fn:
             pretoken_fn.grant_invoke(canary_fn)
         digests_bucket.grant_put(canary_fn, "ops/canary/*")
+        # #395: the monthly BCB fee snapshot's status (OncaFinancialsStack writes it)
+        digests_bucket.grant_read(canary_fn, "ops/tarifas/*")
         canary_fn.add_to_role_policy(iam.PolicyStatement(
             actions=["cloudformation:ListStackResources"], resources=[self.stack_id]))
         canary_fn.add_to_role_policy(iam.PolicyStatement(
@@ -4229,7 +4231,8 @@ class OncaPrototypeStack(Stack):
         # window holds at least one 4-hourly run).
         _alarm("OncaAlarmCanary",
                "ADR 030: the authenticated canary failed a check (feed as a signed-in tenant, Google "
-               "pre-token timing, public routes, session broker -> Cognito, stack resource budget), "
+               "pre-token timing, public routes, session broker -> Cognito, stack resource budget, "
+               "monthly BCB fee snapshot older than 35 days: Lambda onca-board-tarifas), "
                "or did not run. Report: s3://<digests>/ops/canary/latest.json.",
                "IF(FILL(runs,0) < 1, 1, FILL(failed,0))",
                {"runs": cloudwatch.Metric(namespace="Onca/Canary", metric_name="CanaryRun",

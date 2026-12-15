@@ -15,6 +15,10 @@ regression shows up as a failed check hours or weeks before users see an error:
   session         the broker reaches Cognito and refuses a dummy code (401) within budget
   app             the store app's /api/session/app route answers and app-guard.js is served (#312)
   stack           CloudFormation resources < STACK_RESOURCE_BUDGET (the hard limit is 500)
+  tarifas         the monthly BCB fee snapshot (#395) is at most TARIFAS_MAX_AGE_DAYS old and
+                  failed at most TARIFAS_MAX_FAILED_SHARE of its calls: Olinda keeps no history,
+                  so a missed month is lost for good. CloudWatch can't alarm on a 35-day gap;
+                  this check, every 4 h, can
 
 Emits `Onca/Canary` CanaryRun=1 and ChecksFailed=n (one alarm covers both a failure and a
 canary that stopped running) and writes the report to s3://<digests>/ops/canary/latest.json for
@@ -35,6 +39,9 @@ PRETOKEN_BUDGET_MS = 3_000             # Cognito gives a trigger 5 s, then retri
 SESSION_BUDGET_S = 8.0                 # the broker waits up to 20 s; a healthy exchange is < 1 s
 STACK_RESOURCE_BUDGET = 485            # CloudFormation's hard limit is 500 per stack
 REPORT_KEY = "ops/canary/latest.json"
+TARIFAS_STATUS_KEY = "ops/tarifas/latest.json"   # written by tarifas_history.run_monthly
+TARIFAS_MAX_AGE_DAYS = 35                         # monthly on the 16th, plus a few days' grace
+TARIFAS_MAX_FAILED_SHARE = 0.10
 OPERATOR_ONLY_KEYS = ("mobile_usage", "tenant_usage")
 
 Check = dict[str, Any]
@@ -151,7 +158,20 @@ def check_app(http: Any, origin: str) -> Check:
         return _check("app", False, error=f"{type(exc).__name__}: {exc}"[:200])
 
 
-def run(env: dict[str, str], lam: Any, cfn: Any, http: Any) -> list[Check]:
+def check_tarifas(s3: Any, bucket: str, now: datetime | None = None) -> Check:
+    try:
+        st = json.loads(s3.get_object(Bucket=bucket, Key=TARIFAS_STATUS_KEY)["Body"].read())
+        taken = datetime.fromisoformat(str(st["date"])).replace(tzinfo=UTC)
+    except Exception as exc:  # noqa: BLE001 - a missing or unreadable status is a failure
+        return _check("tarifas", False, error=type(exc).__name__)
+    age = ((now or datetime.now(UTC)) - taken).days
+    share = float(st.get("failed_share") if st.get("failed_share") is not None else 1.0)
+    return _check("tarifas", age <= TARIFAS_MAX_AGE_DAYS and share <= TARIFAS_MAX_FAILED_SHARE,
+                  date=st["date"], age_days=age, budget_days=TARIFAS_MAX_AGE_DAYS,
+                  failed_share=share, institutions=st.get("institutions"))
+
+
+def run(env: dict[str, str], lam: Any, cfn: Any, http: Any, s3: Any = None) -> list[Check]:
     origin = env.get("ONCA_CANARY_ORIGIN", "https://onssa.org").rstrip("/")
     checks: list[Check] = []
     for tenant in [t.strip() for t in env.get("ONCA_CANARY_TENANTS", "").split(",") if t.strip()]:
@@ -166,6 +186,8 @@ def run(env: dict[str, str], lam: Any, cfn: Any, http: Any) -> list[Check]:
     checks.append(check_app(http, origin))
     if env.get("ONCA_STACK_NAME"):
         checks.append(check_stack(cfn, env["ONCA_STACK_NAME"]))
+    if s3 is not None and env.get("ONCA_DIGESTS_BUCKET"):
+        checks.append(check_tarifas(s3, env["ONCA_DIGESTS_BUCKET"]))
     return checks
 
 
@@ -174,7 +196,7 @@ def lambda_handler(event: Any, context: Any) -> dict[str, Any]:
     import requests
 
     env = dict(os.environ)
-    checks = run(env, boto3.client("lambda"), boto3.client("cloudformation"), requests)
+    checks = run(env, boto3.client("lambda"), boto3.client("cloudformation"), requests, boto3.client("s3"))
     failed = [c for c in checks if not c["ok"]]
     report = {"at": datetime.now(UTC).isoformat(timespec="seconds"), "ok": not failed,
               "failed": [c["check"] for c in failed], "checks": checks}

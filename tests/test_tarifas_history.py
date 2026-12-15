@@ -48,3 +48,81 @@ def test_changes_between_snapshots():
     assert ch["1101"]["kind"] == "changed" and (ch["1101"]["from"], ch["1101"]["to"]) == (30.0, 35.0)
     assert ch["1201"]["kind"] == "withdrawn" and ch["1301"]["kind"] == "new"
     assert th.changes(a, a) == []
+
+
+# --- #395: monthly scheduled snapshot ------------------------------------------------------
+
+def test_parallel_snapshot_equals_serial():
+    serial = th.snapshot("2026-11-16", EMAP, groups=["03"], get=fake_get, pause=0)
+    parallel = th.snapshot("2026-11-16", EMAP, groups=["03"], get=fake_get, pause=0, workers=3)
+    assert serial == parallel and serial["calls"] == 2
+
+
+def test_a_failed_table_is_unknown_not_withdrawn():
+    old = {"institutions": {"60701190": {"F": [{"code": "1101", "max": 30.0, "since": "2012-08-01"}], "J": []}}}
+    new = {"institutions": {"60701190": {"F": None, "J": []}}}
+    assert th.changes(old, new) == [] and th.changes(new, old) == []
+
+
+class FakeS3:
+    def __init__(self, objects=None):
+        self.objects = dict(objects or {})
+
+    def put_object(self, Bucket, Key, Body, **kw):
+        self.objects[Key] = Body
+
+    def get_object(self, Bucket, Key):
+        import io
+        if Key not in self.objects:
+            raise KeyError("NoSuchKey")
+        return {"Body": io.BytesIO(self.objects[Key])}
+
+    def get_paginator(self, _name):
+        s3 = self
+
+        class P:
+            def paginate(self, Bucket, Prefix):
+                return [{"Contents": [{"Key": k} for k in sorted(s3.objects) if k.startswith(Prefix)]}]
+        return P()
+
+
+def _snap(day, fee):
+    return {"date": day, "failed": 0, "calls": 2,
+            "institutions": {"60701190": {"entity_id": "itau", "F": [{"code": "1101", "service": "Cadastro",
+                                                                          "max": fee, "since": "2012-08-01"}], "J": []}}}
+
+
+def test_run_monthly_writes_snapshot_changes_and_status():
+    import gzip
+    import json
+    s3 = FakeS3()
+    th.put_json(s3, "b", th.snapshot_key("2026-11-16"), _snap("2026-11-16", 30.0))
+    st = th.run_monthly(s3, "b", day="2026-12-16", log=lambda _m: None,
+                        snap_fn=lambda day, emap, **kw: _snap(day, 35.0))
+    assert th.snapshot_key("2026-12-16") in s3.objects
+    ch = json.loads(gzip.decompress(s3.objects["board_history/tarifas_changes/2026-12-16.json.gz"]))
+    assert ch["previous"] == th.snapshot_key("2026-11-16") and ch["changes"][0]["kind"] == "changed"
+    # the changes file lives outside the snapshot prefix, so it is never read as a snapshot
+    assert th.latest_snapshot_key(s3, "b") == th.snapshot_key("2026-12-16")
+    assert st == json.loads(s3.objects[th.STATUS_KEY])
+    assert st["date"] == "2026-12-16" and st["changes"] == 1 and st["changes_by_kind"] == {"changed": 1}
+    assert st["failed_share"] == 0 and st["institutions"] == 1 and st["attributed"] == 1
+
+
+def test_status_only_rebuilds_from_the_stored_snapshot_without_calls():
+    s3 = FakeS3()
+    th.put_json(s3, "b", th.snapshot_key("2026-11-16"), _snap("2026-11-16", 30.0))
+    def boom(*a, **k):
+        raise AssertionError("no Olinda calls in status_only")
+    st = th.run_monthly(s3, "b", status_only=True, log=lambda _m: None, snap_fn=boom)
+    assert st["date"] == "2026-11-16" and st["previous"] is None and st["changes"] is None
+
+
+def test_dry_run_fetches_but_writes_nothing():
+    s3 = FakeS3()
+    seen = {}
+    def snap(day, emap, **kw):
+        seen.update(kw)
+        return _snap(day, 30.0)
+    st = th.run_monthly(s3, "b", day="2026-12-14", dry_run=True, groups=["13"], log=lambda _m: None, snap_fn=snap)
+    assert s3.objects == {} and st["dry_run"] is True and seen["groups"] == ["13"]

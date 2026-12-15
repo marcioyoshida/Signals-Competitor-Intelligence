@@ -88,7 +88,12 @@ Checks:
 - **pre-token timing**, cold or warm;
 - **public routes:** page 200, `/api/feed` 401 unauthenticated, each tenant domain;
 - **session broker to Cognito:** a dummy code must come back 401 within 8 s;
-- **stack resource budget.**
+- **stack resource budget;**
+- **monthly BCB fee snapshot (#395):** `ops/tarifas/latest.json` at most 35 days old, with at
+  most 10% failed calls. Olinda keeps no fee history, so a missed month is lost for good, and
+  CloudWatch can't alarm on a 35-day gap; this 4-hourly check can. The snapshot Lambda
+  (`onca-board-tarifas`, OncaFinancialsStack, the 16th at 07:30 UTC) also feeds its errors into
+  `Onca-FinancialsFailures`.
 
 Outputs:
 - metrics `Onca/Canary` `CanaryRun` and `ChecksFailed`;

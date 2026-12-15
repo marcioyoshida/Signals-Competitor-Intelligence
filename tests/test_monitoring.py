@@ -255,3 +255,33 @@ def test_alerts_have_an_email_channel():
     assert '"ONCA_ALERT_EMAIL_TO": self.node.try_get_context("alertEmail")' in block
     import json as _j
     assert _j.loads((ROOT / "infra" / "cdk.json").read_text())["context"].get("alertEmail")
+
+
+# ---- #395: the monthly BCB fee snapshot (a missed month is lost for good) ------------------
+class _S3Status:
+    def __init__(self, doc):
+        self.doc = doc
+
+    def get_object(self, Bucket, Key):
+        assert Key == canary.TARIFAS_STATUS_KEY
+        if self.doc is None:
+            raise KeyError("NoSuchKey")
+        return {"Body": io.BytesIO(json.dumps(self.doc).encode())}
+
+
+def test_tarifas_check_fails_on_a_missed_month_or_a_bad_run():
+    from datetime import UTC, datetime
+    now = datetime(2026, 12, 14, tzinfo=UTC)
+    ok = {"date": "2026-11-16", "failed_share": 0.0, "institutions": 600}
+    assert canary.check_tarifas(_S3Status(ok), "b", now)["ok"]
+    assert canary.check_tarifas(_S3Status(ok), "b", datetime(2026, 12, 22, tzinfo=UTC))["ok"] is False  # 36 d
+    assert not canary.check_tarifas(_S3Status({**ok, "failed_share": 0.25}), "b", now)["ok"]
+    assert not canary.check_tarifas(_S3Status(None), "b", now)["ok"]
+    assert canary.TARIFAS_MAX_AGE_DAYS >= 31
+
+
+def test_canary_runs_the_tarifas_check_when_it_has_s3():
+    env = {**ENV, "ONCA_DIGESTS_BUCKET": "b"}
+    checks = canary.run(env, _Lam({"owner-all-sectors": 736, "directory-reviewer": 375}, WARM),
+                        _Cfn(478), _Http(ROUTES), _S3Status(None))
+    assert _by(checks)["tarifas"]["ok"] is False

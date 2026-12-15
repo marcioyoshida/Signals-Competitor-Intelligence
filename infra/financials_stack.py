@@ -14,6 +14,9 @@ Resources:
   statements, issuer KPIs, each catching its own failure so one source never stales the others;
 - the CPO Product Radar (``onca-cpo-radar``): daily at 06:15 UTC, App Store refills at
   08/12/16/20:15 UTC;
+- the monthly BCB bank-fee snapshot (``onca-board-tarifas``, #395): the 16th at 07:30 UTC. Olinda
+  serves only today's fees, so a month not snapshotted is lost; the ADR 030 canary fails its
+  ``tarifas`` check when the latest snapshot is older than 35 days;
 - a failure alarm on the alerts topic.
 
 Every function has a fixed name and the same code asset as the main stack. The IAM grants are the
@@ -48,6 +51,7 @@ from constructs import Construct
 CONTEXT_KEY = "financials"
 STATE_MACHINE_NAME = "onca-financials"
 CPO_RADAR_FUNCTION = "onca-cpo-radar"
+TARIFAS_FUNCTION = "onca-board-tarifas"
 FUNCTIONS = {
     "soundness": "onca-financials-soundness",
     "balancete": "onca-financials-balancete",
@@ -166,6 +170,17 @@ class OncaFinancialsStack(Stack):
         rules[1].add_target(targets.LambdaFunction(
             radar, retry_attempts=0, event=events.RuleTargetInput.from_object({"appstore_refill": True})))
 
+        # #395: monthly BCB fee snapshot (~1,200 Olinda calls, 3 workers). Own schedule: it shares
+        # nothing with the financials branches. The 16th keeps the month-to-month spacing of the
+        # first snapshot (2026-11-16). No async retry: a retry re-runs all ~1,200 calls, and one
+        # institution failing is absorbed per call (the canary flags a high failed share).
+        tarifas = fn("BoardTarifas", TARIFAS_FUNCTION, "src.ingest.tarifas_history.lambda_handler",
+                     timeout=Duration.minutes(15), memory=512, env={"ONCA_TARIFAS_WORKERS": "3"})
+        tarifas.configure_async_invoke(retry_attempts=0)
+        rules.append(events.Rule(self, "BoardTarifasMonthly",
+                                 schedule=events.Schedule.cron(minute="30", hour="7", day="16")))
+        rules[-1].add_target(targets.LambdaFunction(tarifas, retry_attempts=1))
+
         def task(cid: str, f: lambda_.IFunction, result: str, interval: int = 30) -> tasks.LambdaInvoke:
             t = tasks.LambdaInvoke(self, cid, lambda_function=f, payload=sfn.TaskInput.from_object({}),
                                    result_path=f"$.{result}")
@@ -192,17 +207,19 @@ class OncaFinancialsStack(Stack):
         # The 6th at 06:00 UTC, a few days after month end; the early-warning scoring (7th) reads it.
         rules.append(events.Rule(self, "FinancialsMonthly", enabled=True,
                                  schedule=events.Schedule.cron(minute="0", hour="6", day="6")))
-        rules[2].add_target(targets.SfnStateMachine(machine))
+        rules[-1].add_target(targets.SfnStateMachine(machine))
 
         topic = sns.Topic.from_topic_arn(self, "OncaAlerts", alerts_topic_arn)
         day = Duration.days(1)
         alarm = cw.Alarm(
             self, "Failures", alarm_name=ALARM_NAME,
             alarm_description=("ADR 030: the monthly financials pipeline (Basileia, balancete, CVM, FinBERT "
-                               "tone) failed or timed out. Look: Step Functions onca-financials."),
-            metric=cw.MathExpression(expression="FILL(f,0) + FILL(t,0)", period=day, using_metrics={
+                               "tone) failed or timed out, or the monthly BCB fee snapshot errored. Look: "
+                               "Step Functions onca-financials, Lambda onca-board-tarifas."),
+            metric=cw.MathExpression(expression="FILL(f,0) + FILL(t,0) + FILL(e,0)", period=day, using_metrics={
                 "f": machine.metric_failed(period=day, statistic="Sum"),
-                "t": machine.metric_timed_out(period=day, statistic="Sum")}),
+                "t": machine.metric_timed_out(period=day, statistic="Sum"),
+                "e": tarifas.metric_errors(period=day, statistic="Sum")}),
             threshold=1, evaluation_periods=1,
             comparison_operator=cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
             treat_missing_data=cw.TreatMissingData.NOT_BREACHING)
@@ -211,10 +228,12 @@ class OncaFinancialsStack(Stack):
 
         # IAM tag keys are case-insensitive and the app tags "project" everywhere: "Project" goes on
         # the non-IAM resources one by one (see early_warning_stack.py).
-        for c in (soundness, balancete, cvm, issuer_kpis, tone, radar, machine, alarm, *rules):
+        for c in (soundness, balancete, cvm, issuer_kpis, tone, radar, tarifas, machine, alarm, *rules):
             Tags.of(c).add("Project", "onssa", exclude_resource_types=["AWS::IAM::Role"])
         self.functions = {"soundness": soundness, "balancete": balancete, "cvm": cvm,
-                          "issuer_kpis": issuer_kpis, "tone": tone, "cpo_radar": radar}
+                          "issuer_kpis": issuer_kpis, "tone": tone, "cpo_radar": radar,
+                          "tarifas": tarifas}
         self.state_machine, self.alarm, self.rules = machine, alarm, rules
         CfnOutput(self, "FinancialsStateMachineArn", value=machine.state_machine_arn)
         CfnOutput(self, "CpoRadarFunction", value=radar.function_name)
+        CfnOutput(self, "BoardTarifasFunction", value=tarifas.function_name)

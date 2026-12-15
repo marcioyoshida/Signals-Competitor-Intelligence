@@ -97,38 +97,57 @@ def is_placeholder(v: Any) -> bool:
 
 
 def snapshot(day: str, emap: Mapping[str, Any], *, groups: Iterable[str] = tuple(GROUPS),
-             get: Callable[[str], Any] = _get, pause: float = 0.25,
+             get: Callable[[str], Any] = _get, pause: float = 0.25, workers: int = 1,
              log: Callable[[str], None] = lambda _m: None) -> dict[str, Any]:
-    """Every in-scope institution's F/J fee table and each group's market reference."""
+    """Every in-scope institution's F/J fee table and each group's market reference.
+
+    ``workers`` > 1 fetches institutions in parallel (#395: the monthly Lambda uses 3 so ~1,200
+    calls fit well inside 15 minutes); each worker still pauses between its own calls."""
+    from concurrent.futures import ThreadPoolExecutor
+
     insts: dict[str, dict[str, Any]] = {}
     for g in groups:
         for inst in institutions(g, get):
             insts.setdefault(inst["cnpj8"], {**inst, "groups": []})["groups"].append(g)
         time.sleep(pause)
-    failed = 0
-    for i, (cnpj8, inst) in enumerate(sorted(insts.items())):
+
+    def one(cnpj8: str) -> int:
+        inst, bad = insts[cnpj8], 0
         inst["entity_id"] = eh.entity_at(emap, cnpj8, day)
         for c in CLIENT_TYPES:
             try:
                 inst[c] = fees(cnpj8, c, get)
             except Exception:  # noqa: BLE001 - one institution must not stop the snapshot
                 inst[c] = None
-                failed += 1
+                bad += 1
             time.sleep(pause)
-        if i % 100 == 99:
-            log(f"  {i + 1}/{len(insts)} institutions")
+        return bad
+
+    failed = 0
+    with ThreadPoolExecutor(max(1, int(workers))) as ex:
+        for i, bad in enumerate(ex.map(one, sorted(insts))):
+            failed += bad
+            if i % 100 == 99:
+                log(f"  {i + 1}/{len(insts)} institutions")
     ref = {g: {c: market(g, c, get) for c in CLIENT_TYPES} for g in groups}
     return {"schema": SCHEMA, "date": day, "source": BASE, "groups": {g: GROUPS.get(g) for g in groups},
-            "institutions": insts, "market": ref, "failed": failed}
+            "institutions": insts, "market": ref, "failed": failed,
+            "calls": len(insts) * len(CLIENT_TYPES)}
 
 
 def changes(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Fee moves between two snapshots: (institution, client type, service) whose maximum or
-    effective date changed, plus fees that appeared or were withdrawn."""
+    effective date changed, plus fees that appeared or were withdrawn.
+
+    #395: a table whose call FAILED (``None``) on either side is unknown, not empty; diffing it
+    would report every fee of that institution as withdrawn (or new). Such pairs are skipped."""
     out = []
     oi, ni = old.get("institutions") or {}, new.get("institutions") or {}
     for cnpj8 in sorted(set(oi) | set(ni)):
         for c in CLIENT_TYPES:
+            if (cnpj8 in oi and (oi[cnpj8] or {}).get(c) is None) or \
+                    (cnpj8 in ni and (ni[cnpj8] or {}).get(c) is None):
+                continue
             a = {f["code"]: f for f in ((oi.get(cnpj8) or {}).get(c) or [])}
             b = {f["code"]: f for f in ((ni.get(cnpj8) or {}).get(c) or [])}
             for code in sorted(set(a) | set(b)):
@@ -170,3 +189,83 @@ def latest_snapshot_key(s3: Any, bucket: str, before: str | None = None) -> str 
 
 def today() -> str:
     return dt.date.today().isoformat()
+
+
+# --- #395: the monthly scheduled snapshot -------------------------------------------------
+CHANGES_PREFIX = "board_history/tarifas_changes/"   # outside PREFIX: latest_snapshot_key lists PREFIX
+STATUS_KEY = "ops/tarifas/latest.json"              # read by the ADR 030 canary (missed month)
+
+
+def status_of(snap: Mapping[str, Any], *, key: str, previous: str | None,
+              changes_list: list[dict[str, Any]] | None) -> dict[str, Any]:
+    """The small run summary the canary checks: date, coverage, failed share, change counts."""
+    insts = snap.get("institutions") or {}
+    calls = int(snap.get("calls") or len(insts) * len(CLIENT_TYPES))
+    kinds: dict[str, int] = {}
+    for ch in changes_list or []:
+        kinds[ch["kind"]] = kinds.get(ch["kind"], 0) + 1
+    return {"date": snap.get("date"), "key": key, "institutions": len(insts),
+            "with_fees": sum(1 for i in insts.values() if i.get("F") or i.get("J")),
+            "attributed": sum(1 for i in insts.values() if i.get("entity_id")),
+            "calls": calls, "failed": int(snap.get("failed") or 0),
+            "failed_share": round(int(snap.get("failed") or 0) / calls, 4) if calls else 1.0,
+            "previous": previous, "changes": None if changes_list is None else len(changes_list),
+            "changes_by_kind": kinds}
+
+
+def run_monthly(s3: Any, bucket: str, *, day: str | None = None, workers: int = 3,
+                status_only: bool = False, dry_run: bool = False, groups: Iterable[str] | None = None,
+                log: Callable[[str], None] = print,
+                snap_fn: Callable[..., dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Take today's snapshot, write it, diff it against the previous one, write the changes and
+    the status. ``status_only`` rebuilds the status from the latest stored snapshot (no Olinda
+    calls), e.g. to seed the canary's view of a snapshot taken by the script. ``dry_run`` fetches
+    (optionally only some ``groups``) and writes nothing: a smoke test of the deployed function."""
+    day = day or today()
+    if dry_run:
+        t0 = time.time()
+        emap = eh.load_map(s3, bucket) or {"quarters": [], "roots": {}}
+        kw = {"groups": list(groups)} if groups else {}
+        snap = (snap_fn or snapshot)(day, emap, workers=workers, log=log, **kw)
+        st = {**status_of(snap, key="(dry run: nothing written)", previous=None, changes_list=None),
+              "dry_run": True, "groups": list(snap.get("groups") or []), "seconds": round(time.time() - t0, 1)}
+        log(json.dumps(st, ensure_ascii=False))
+        return st
+    if status_only:
+        key = latest_snapshot_key(s3, bucket)
+        if not key:
+            raise RuntimeError("no snapshot stored yet")
+        snap = get_json(s3, bucket, key)
+        prev = latest_snapshot_key(s3, bucket, before=snap["date"])
+        ch = changes(get_json(s3, bucket, prev), snap) if prev else None
+    else:
+        emap = eh.load_map(s3, bucket) or {"quarters": [], "roots": {}}
+        snap = (snap_fn or snapshot)(day, emap, workers=workers, log=log)
+        key = snapshot_key(day)
+        prev = latest_snapshot_key(s3, bucket, before=day)
+        # write the snapshot first: Olinda keeps no history, so the data is irreplaceable
+        put_json(s3, bucket, key, snap)
+        ch = changes(get_json(s3, bucket, prev), snap) if prev else None
+        if ch is not None:
+            put_json(s3, bucket, f"{CHANGES_PREFIX}{day}.json.gz",
+                     {"schema": "onca/tarifas-changes/v1", "date": day, "previous": prev, "changes": ch})
+    st = status_of(snap, key=key, previous=prev, changes_list=ch)
+    s3.put_object(Bucket=bucket, Key=STATUS_KEY, ContentType="application/json", CacheControl="no-cache",
+                  Body=json.dumps(st, ensure_ascii=False, indent=1).encode())
+    log(json.dumps(st, ensure_ascii=False))
+    return st
+
+
+def lambda_handler(event: Any, context: Any) -> dict[str, Any]:
+    """Monthly (the 16th): ``{}`` takes the snapshot; ``{"status_only": true}`` only rebuilds the
+    status; ``{"dry_run": true, "groups": ["13"]}`` fetches and writes nothing. No model calls."""
+    import os
+
+    import boto3
+
+    ev = event if isinstance(event, dict) else {}
+    groups = [g for g in (ev.get("groups") or []) if g in GROUPS] or None
+    return run_monthly(boto3.client("s3"), os.environ["ONCA_DIGESTS_BUCKET"],
+                       workers=int(os.environ.get("ONCA_TARIFAS_WORKERS", "3")),
+                       status_only=bool(ev.get("status_only")), dry_run=bool(ev.get("dry_run")),
+                       groups=groups)

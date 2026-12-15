@@ -5,7 +5,13 @@
 
 Olinda serves only the fees in force today, so history is one snapshot per run (about 1,200
 calls, ~10 min). Writes ``board_history/tarifas/{date}.json.gz`` and prints the changes since
-the previous snapshot. Run it monthly. It makes no model calls.
+the previous snapshot. It makes no model calls.
+
+#395: the scheduled Lambda ``onca-board-tarifas`` (OncaFinancialsStack, the 16th at 07:30 UTC)
+takes the monthly snapshot and also writes the changes and ``ops/tarifas/latest.json`` (the
+canary's missed-month check). This script stays for a manual or dry run. If you write a
+snapshot with it, refresh the status afterwards: invoke the Lambda with
+``{"status_only": true}``.
 """
 from __future__ import annotations
 
