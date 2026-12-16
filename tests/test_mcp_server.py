@@ -101,6 +101,36 @@ def test_entity_signals_are_dated_sourced_and_windowed():
     assert err["isError"]                                              # unlicensed entity
 
 
+def test_a_silence_row_is_labelled_inference_not_a_missing_source():
+    import copy
+    feed = copy.deepcopy(FEED)
+    feed["feed"].append({"id": "silence-itau", "date": "2026-09-26", "entity": "itau", "industries": ["banking"],
+                         "kind": "silence", "narrative": "Itaú sem sinais há 40 dias.", "citations": [],
+                         "is_inference": True, "mode": "derived"})
+    c = ctx()
+    c._feed = lambda: feed
+    rows = payload(m.call_read_tool("entity_signals", {"entity": "itau"}, c))["signals"]
+    quiet = [r for r in rows if r["kind"] == "silence"][0]
+    assert quiet["inference"] is True and quiet["url"] is None and quiet["sources"] == []
+    assert all(r["url"] or r.get("inference") for r in rows)          # every row: a source, or labelled
+    assert [r.get("inference") for r in rows if r["kind"] == "entity_fusion"] == [False]
+
+
+def test_a_bcb_dataset_citation_links_the_dataset_page():
+    import copy
+    feed = copy.deepcopy(FEED)
+    feed["feed"][0]["citations"] = [{"id": "juros-d:2026-09-01:60701190:pf:cheque", "source": "BCB-Juros"},
+                                    {"id": "market:2026-06:itau", "source": "BCB-IFDATA"},
+                                    {"id": "unknown:x", "source": "X"}]
+    c = ctx()
+    c._feed = lambda: feed
+    row = payload(m.call_read_tool("entity_signals", {"entity": "itau"}, c))["signals"][0]
+    assert row["url"] == "https://dadosabertos.bcb.gov.br/dataset/taxas-de-juros-de-operacoes-de-credito"
+    assert row["sources"] == [
+        {"url": row["url"], "label": "Banco Central — Taxas de juros por instituição"},
+        {"url": "https://www3.bcb.gov.br/ifdata/", "label": "Banco Central — IF.data"}]   # unknown id: no link invented
+
+
 def test_regulatory_events_are_scoped_and_official_act_first():
     p = payload(m.call_read_tool("regulatory_events", {}, ctx()))
     assert [e["title"] for e in p["events"]] == ["MP 1.393"]            # betting event not licensed

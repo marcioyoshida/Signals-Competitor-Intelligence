@@ -183,7 +183,10 @@ def main() -> int:
         access = tok.get("access_token", "")
         s, _, r = rpc("/mcp", access, "tools/list")
         names = [t["name"] for t in (r.get("result") or {}).get("tools", [])]
-        check("tools/list (read tools)", s == 200 and names == ["lookup_entity", "entity_signals", "regulatory_events", "ask"], str(names))
+        # The 4 read tools, then the 2 board-brief tools a tenant token also gets (#328).
+        check("tools/list (read tools + board tools for a tenant)", s == 200 and names == [
+            "lookup_entity", "entity_signals", "regulatory_events", "ask", "board_brief", "board_run_status"],
+            str(names))
         out, err = tool(access, "lookup_entity", {"query": "Itaú"})
         ents = out.get("entities") or []
         check("lookup_entity('Itaú') → non-empty registry row with provenance",
@@ -191,8 +194,12 @@ def main() -> int:
               str(err and out))
         out, err = tool(access, "entity_signals", {"entity": "itau", "days": 30})
         sig = out.get("signals") or []
-        check("entity_signals(itau) → non-empty dated rows, each with a source URL",
-              not err and bool(sig) and all(x.get("url") for x in sig), "%d rows" % len(sig))
+        # A labelled inference row (silence: the institution went quiet) reports an absence and
+        # has no URL by design; every other row must link its source.
+        unsourced = [x.get("kind") for x in sig if not x.get("url") and not x.get("inference")]
+        check("entity_signals(itau) → non-empty dated rows, each with a source URL or labelled inference",
+              not err and bool(sig) and not unsourced and all(x.get("date") for x in sig),
+              "%d rows, %d inference, unsourced %s" % (len(sig), sum(bool(x.get("inference")) for x in sig), unsourced))
         out, err = tool(access, "regulatory_events", {"days": 30})
         ev = out.get("events") or []
         check("regulatory_events → non-empty, official act linked", not err and bool(ev) and bool(ev[0].get("url")),

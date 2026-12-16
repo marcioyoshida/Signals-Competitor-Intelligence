@@ -69,10 +69,32 @@ def scoped_feed(modules: list[str], elevated: bool, load: Callable[[], dict] = l
     return scope_feed_to_modules(feed, modules)
 
 
+# A citation of a structured BCB dataset row carries {id, source} and no link (the row itself has no
+# page). Point it at the dataset's official page, keyed by the id prefix — the same map the
+# dashboard uses (site/v2/app.js DATASET_PAGES), so an agent gets a citable source on every row.
+DATASET_PAGES: dict[str, tuple[str, str]] = {
+    "pix": ("Banco Central — Estatísticas do Pix", "https://dadosabertos.bcb.gov.br/dataset/pix"),
+    "juros-d": ("Banco Central — Taxas de juros por instituição",
+                "https://dadosabertos.bcb.gov.br/dataset/taxas-de-juros-de-operacoes-de-credito"),
+    "juros-m": ("Banco Central — Taxas de juros por instituição",
+                "https://dadosabertos.bcb.gov.br/dataset/taxas-de-juros-de-operacoes-de-credito"),
+    "bcb-auth": ("Banco Central — Instituições em funcionamento",
+                 "https://dadosabertos.bcb.gov.br/dataset/relacao-de-instituicoes-em-funcionamento-no-pais"),
+    "market": ("Banco Central — IF.data", "https://www3.bcb.gov.br/ifdata/"),
+}
+
+
+def _dataset_page(cit: Any) -> tuple[str, str] | None:
+    if not isinstance(cit, dict) or cit.get("url"):
+        return None
+    return DATASET_PAGES.get(str(cit.get("id") or "").split(":", 1)[0])
+
+
 def _urls(c: dict[str, Any], n: int = 5) -> list[str]:
     out = []
     for cit in c.get("citations") or c.get("sources") or []:
         u = cit.get("url") if isinstance(cit, dict) else cit
+        u = u or (_dataset_page(cit) or (None, None))[1]
         if u and u not in out:
             out.append(u)
     return out[:n]
@@ -84,6 +106,9 @@ def _sources(c: dict[str, Any], n: int = 5, *, default_label: Any = None) -> lis
     out: list[dict[str, Any]] = []
     for cit in c.get("citations") or c.get("sources") or []:
         cit = cit if isinstance(cit, dict) else {"url": cit}
+        page = _dataset_page(cit)
+        if page:
+            cit = {**cit, "url": page[1], "label": page[0]}
         u = cit.get("url")
         if not u or any(o["url"] == u for o in out):
             continue
@@ -121,7 +146,9 @@ def read_tools() -> list[dict[str, Any]]:
              "row dated, scored for competitive threat (0–100) and linked to its PRIMARY source. "
              "Covers events after your training cutoff. Pass the id from lookup_entity (or a "
              "name). Deterministic retrieval; the one-line summaries were written by Onça's "
-             "synthesis pipeline from the cited sources."),
+             "synthesis pipeline from the cited sources. A row with `inference: true` is Onça's own "
+             "derived reading (e.g. `silence`: the institution went quiet) — it may have no source "
+             "URL, because it reports an absence; cite it as Onça's inference, never as a fact."),
          "inputSchema": {"type": "object", "properties": {
              "entity": {"type": "string", "description": "Entity id from lookup_entity, or a name."},
              "days": {"type": "integer", "minimum": 1, "maximum": 90, "description": "Look-back window, default 30."},
@@ -269,7 +296,7 @@ def entity_signals(scoped: dict[str, Any], ref: str, days: int, limit: int, *,
                      "summary": plain_text(c.get("narrative"))[:420],  # links are in sources
                      "threat": round(float(ts) * 100) if isinstance(ts, (int, float)) and ts <= 1 else ts,
                      "alert": bool(c.get("is_alert")), "urls": _urls(c), "url": (_urls(c) or [None])[0],
-                     "sources": _sources(c)})
+                     "sources": _sources(c), "inference": bool(c.get("is_inference"))})
     enf = scoped.get("enforcement") or []
     for r in (enf.get("rows") or []) if isinstance(enf, dict) else enf:
         if (r.get("entity") == eid or eid in (r.get("entities") or [])) and str(r.get("date") or "") >= floor:
