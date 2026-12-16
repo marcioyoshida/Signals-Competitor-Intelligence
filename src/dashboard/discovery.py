@@ -179,7 +179,7 @@ GLAMA_MAINTAINER = "contato@onssa.org"   # company inbox only: this repo is publ
 
 def render_glama_json() -> dict[str, Any]:
     """``/.well-known/glama.json`` (#183): lets the Glama account that owns this address claim
-    the listing Glama made from the MCP Registry entry io.github.marcioyoshida/onca."""
+    the listing Glama made from the MCP Registry entry (org.signals-llc/onca since 12-15)."""
     return {"$schema": "https://glama.ai/mcp/schemas/connector.json",
             "maintainers": [{"email": GLAMA_MAINTAINER}]}
 
@@ -215,7 +215,10 @@ def render_server_json(base: str = BASE) -> dict[str, Any]:
     """Official MCP Registry entry (#183). The READ server only."""
     return {
         "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-        "name": "io.github.marcioyoshida/onca",
+        # company namespace (owner 2026-12-15, as Outage.Me 12-06): DNS-proven on signals-llc.org,
+        # published by scripts/publish_mcp_registry.py; the personal io.github.marcioyoshida/onca
+        # entry is deprecated.
+        "name": "org.signals-llc/onca",
         "title": "Onça — Brazil financial competitive & regulatory intelligence",
         # the registry caps descriptions at 100 characters
         "description": "Brazilian financial institutions: entity registry, sourced regulatory signals, cited Q&A",

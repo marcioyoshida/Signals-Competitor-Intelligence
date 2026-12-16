@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.marcioyoshida/onca",
+  "name": "org.signals-llc/onca",
   "title": "Onça — Brazil financial competitive & regulatory intelligence",
   "description": "Brazilian financial institutions: entity registry, sourced regulatory signals, cited Q&A",
   "version": "1.0.0",

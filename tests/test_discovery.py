@@ -50,7 +50,7 @@ def test_agent_card_has_the_a2a_required_fields_and_points_at_real_endpoints():
 def test_server_json_lists_only_the_read_server():
     s = discovery.render_server_json()
     assert [r["url"] for r in s["remotes"]] == ["https://onssa.org/mcp"]
-    assert len(s["description"]) <= 100 and s["name"].startswith("io.github.")
+    assert len(s["description"]) <= 100 and s["name"] == "org.signals-llc/onca"
 
 
 def test_mcp_tools_described_match_the_server():
