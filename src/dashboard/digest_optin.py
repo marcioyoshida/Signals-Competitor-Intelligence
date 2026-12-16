@@ -258,6 +258,22 @@ def build_mime(sender: str, to: str, subject: str, text: str, html: str, unsub_u
     return msg.as_bytes()
 
 
+# #250: Apple's Private Email Relay drops (bounces) mail from a sender that isn't registered under
+# the Apple team's "Sign in with Apple for Email Communication". SES then puts the relay address on
+# the account suppression list, which keeps blocking it even AFTER the registration. So relay
+# addresses are held, not sent, until the owner has registered onssa.org with Apple and the flag
+# ONCA_APPLE_RELAY_REGISTERED=true is set on the sending function.
+RELAY_DOMAIN = "privaterelay.appleid.com"
+
+
+def is_relay_address(addr: Any) -> bool:
+    return str(addr or "").strip().lower().endswith("@" + RELAY_DOMAIN)
+
+
+def relay_registered() -> bool:
+    return os.environ.get("ONCA_APPLE_RELAY_REGISTERED", "").strip().lower() == "true"
+
+
 def send_sector_digests(feed: dict[str, Any], *, today: str, table: Any | None = None,
                         modules: Callable[[Any, Any], list[str]] | None = None,
                         scope: Callable[[dict[str, Any], list[str]], dict[str, Any]] | None = None,
@@ -269,7 +285,9 @@ def send_sector_digests(feed: dict[str, Any], *, today: str, table: Any | None =
     pipeline runs 3x on a Monday). One user's failure never stops the others."""
     from src.dashboard import weekly_digest as wd
 
-    tally = {"users": 0, "sent": 0, "failed": 0, "already_sent": 0, "no_licence": 0, "empty": 0}
+    tally = {"users": 0, "sent": 0, "failed": 0, "already_sent": 0, "no_licence": 0, "empty": 0,
+             "relay_held": 0}
+    relay_ok = relay_registered()
     sender = sender or wd._config("ONCA_ALERT_EMAIL_FROM")
     if not sender:
         return tally
@@ -298,6 +316,9 @@ def send_sector_digests(feed: dict[str, Any], *, today: str, table: Any | None =
             active = [s for s in (row.get("sectors") or []) if s in mods]
             if not active or not row.get("email"):
                 tally["no_licence"] += 1
+                continue
+            if is_relay_address(row["email"]) and not relay_ok:
+                tally["relay_held"] += 1          # retried every run; sent once the flag is on
                 continue
             k = tuple(mods)
             if k not in scoped_cache:

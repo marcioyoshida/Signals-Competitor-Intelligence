@@ -196,6 +196,20 @@ def test_one_users_ses_failure_does_not_stop_the_others_and_is_retried():
     assert tally["sent"] == 1 and tally["already_sent"] == 2 and sent[0][0] == "b@x.example"
 
 
+def test_an_apple_relay_address_is_held_until_the_domain_is_registered(monkeypatch):
+    t = _T()
+    t.put_item(Item=_row("a", ["banking"]))
+    t.put_item(Item={**_row("r", ["banking"]), "email": "abc123@privaterelay.appleid.com"})
+    monkeypatch.delenv("ONCA_APPLE_RELAY_REGISTERED", raising=False)
+    tally, sent = _send(t)
+    assert tally["sent"] == 1 and tally["relay_held"] == 1 and [to for to, _ in sent] == ["a@x.example"]
+    assert "last_sent" not in t.items["DIGEST#r"]                # not marked sent: retried later
+    monkeypatch.setenv("ONCA_APPLE_RELAY_REGISTERED", "true")
+    tally, sent = _send(t)
+    assert tally["relay_held"] == 0 and [to for to, _ in sent] == ["abc123@privaterelay.appleid.com"]
+    assert d.is_relay_address(" X@PrivateRelay.AppleID.com ") and not d.is_relay_address("x@apple.com")
+
+
 def test_no_sender_configured_sends_nothing(monkeypatch):
     monkeypatch.setattr(weekly_digest, "_config", lambda k: None)
     t = _T()
