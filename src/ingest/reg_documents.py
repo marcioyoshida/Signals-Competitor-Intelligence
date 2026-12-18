@@ -26,10 +26,12 @@ import json
 import re
 import time
 from typing import Any, Callable
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import boto3
 import requests
+
+from src.ingest.dou import DouUnavailable
 
 REGDOCS_PREFIX = "regdocs/"
 REGDOCS_INDEX_KEY = "regdocs/index.json"
@@ -67,8 +69,15 @@ def extract_text(html: str) -> str:
 
 
 def fetch_text(url: str, *, timeout: int = 30) -> str:
-    """Fetch a document URL and extract its readable text (best full-text = in.gov.br DOU)."""
-    r = requests.get(url, headers=_UA, timeout=timeout)
+    """Fetch a document URL and extract its readable text (best full-text = in.gov.br DOU).
+
+    A redirect is never followed: since 2026-11-25 every in.gov.br act page 302s to the gov.br
+    Imprensa Nacional portal (robots forbidden), whose page was stored as the act's "new
+    version" (12-08, 12-16). It raises DouUnavailable instead."""
+    r = requests.get(url, headers=_UA, timeout=timeout, allow_redirects=False)
+    if 300 <= r.status_code < 400:
+        raise DouUnavailable(f"{urlparse(url).hostname or url} redirected (HTTP {r.status_code}) "
+                             f"to {urlparse(r.headers.get('Location') or '').hostname or '?'}")
     r.raise_for_status()
     return extract_text(r.text)
 
@@ -245,6 +254,18 @@ def sync_documents(
                               "skipped": 0, "deferred": 0, "errors": []}
     start = clock()
     first = True
+    dou_down: list[str] = []
+
+    def _fetch_dou(url_: str) -> str:
+        """``fetch``, except that after one DouUnavailable this run asks in.gov.br no more."""
+        if dou_down:
+            raise DouUnavailable(dou_down[0])
+        try:
+            return fetch(url_)
+        except DouUnavailable as exc:
+            dou_down.append(str(exc))
+            raise
+
     for t in targets[:max_docs]:
         key, url = t.get("instrument_key"), t.get("url")
         bcb = bcb_target(key or "")
@@ -269,9 +290,9 @@ def sync_documents(
                         "fetched": as_of or dt.date.today().isoformat()}
                 elif url:   # the API doesn't know it: fall back to the DOU page
                     source, versao, page = "dou", None, url
-                    text = fetch(url)
+                    text = _fetch_dou(url)
             else:
-                text = fetch(url)
+                text = _fetch_dou(url)
             if not text or len(text) < min_chars:
                 report["skipped"] += 1
                 continue

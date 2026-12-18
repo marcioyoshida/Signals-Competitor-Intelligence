@@ -69,3 +69,15 @@ def test_summarize_counts_all_parties():
     s = cade.summarize(recs)
     assert s["total"] == 1 and s["entities"] == 2
     assert "08700.012323/2025-27" in s["acs"]
+
+
+def test_dou_outage_is_raised_not_read_as_no_mergers():
+    """2026-11-25 → 12-18: in.gov.br 302s to gov.br and CADE said 'ok, 0 acts'."""
+    import pytest
+    from src.ingest import dou
+
+    def gone():
+        raise dou.DouUnavailable("DOU redirected (HTTP 302) to www.gov.br")
+    with pytest.raises(dou.DouUnavailable):
+        cade.fetch_atos(fetcher=gone)
+    assert cade.fetch_atos(fetcher=lambda: (_ for _ in ()).throw(ValueError("flaky"))) == []

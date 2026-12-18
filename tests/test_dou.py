@@ -54,12 +54,60 @@ def test_empty_organ_filter_keeps_all():
     assert len(acts) == 1
 
 
-def test_malformed_html_degrades_to_empty():
+def test_one_page_without_a_results_block_degrades_to_empty():
+    good = _html([_item("portaria-susep-140", "PORTARIA SUSEP 140", SUSEP, "13/08/2026",
+                        content="... X ...")])
     acts = dou.fetch_dou(
-        ["X"], today=dt.date(2026, 8, 16),
-        fetcher=lambda t, s, e: "<html>no params here</html>", pause_sec=0,
+        ["X", "Y"], today=dt.date(2026, 8, 16), pause_sec=0, classify=False, full_text=False,
+        fetcher=lambda t, s, e: good if t == "X" else "<html>no params here</html>",
     )
-    assert acts == []
+    assert [a["id"] for a in acts] == ["dou:portaria-susep-140"]
+
+
+def test_a_run_where_no_page_is_a_search_result_raises():
+    """2026-11-25 → 12-18: every page was the gov.br portal and the run said 'ok, 0 acts'."""
+    import pytest
+    with pytest.raises(dou.DouUnavailable, match="no results block"):
+        dou.fetch_dou(["X", "Y"], today=dt.date(2026, 8, 16), pause_sec=0,
+                      fetcher=lambda t, s, e: "<html><title>Portal Gov.br</title></html>")
+
+
+def test_failed_fetches_alone_stay_an_empty_run():
+    assert dou.fetch_dou(["X"], today=dt.date(2026, 8, 16), pause_sec=0,
+                         fetcher=lambda t, s, e: "") == []
+
+
+class _Resp:
+    def __init__(self, code, location="", text=""):
+        self.status_code, self.headers, self.text = code, {"Location": location}, text
+
+
+def test_a_redirect_off_in_gov_br_is_never_followed_and_stops_the_run(monkeypatch):
+    import pytest
+    calls = []
+
+    def fake_get(url, **kw):
+        calls.append(kw)
+        return _Resp(302, "https://www.gov.br/imprensanacional/pt-br")
+    monkeypatch.setattr(dou.requests, "get", fake_get)
+    with pytest.raises(dou.DouUnavailable, match="www.gov.br"):
+        dou.fetch_dou(["A", "B", "C"], today=dt.date(2026, 12, 18), pause_sec=0)
+    assert len(calls) == 1 and calls[0]["allow_redirects"] is False   # one request, then stop
+    with pytest.raises(dou.DouUnavailable):
+        dou._fetch_act("https://www.in.gov.br/web/dou/-/x")
+    assert all(c["allow_redirects"] is False for c in calls)
+
+
+def test_a_redirected_act_page_stops_the_run_too(monkeypatch):
+    """Search still answers but the act pages redirect: never read gov.br as the act's text."""
+    import pytest
+    page = _html([_item("decreto-1", "DECRETO Nº 1", "Atos do Poder Executivo", "16/12/2026",
+                        content="... X ...")])
+    monkeypatch.setattr(dou.requests, "get",
+                        lambda url, **kw: _Resp(302, "https://www.gov.br/imprensanacional/pt-br"))
+    with pytest.raises(dou.DouUnavailable):
+        dou.fetch_dou(["X"], organs=[], today=dt.date(2026, 12, 18), pause_sec=0, classify=False,
+                      fetcher=lambda t, s, e: page)
 
 
 # --- #173/#174: the 2026-09-25 online-betting ban (MP 1.394) must be visible -----------------------

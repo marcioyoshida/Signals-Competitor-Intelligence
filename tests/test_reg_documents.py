@@ -271,3 +271,43 @@ def test_sync_is_time_boxed_and_paced():
                             pause_s=0.5, clock=lambda: next(t), sleep=slept.append)
     assert len(rep["stored"]) == 2 and rep["deferred"] == 1     # the third waits for next run
     assert slept == [0.5]                                       # a pause between requests only
+
+
+class _RedirectResp:
+    def __init__(self, code, location="", text=""):
+        self.status_code, self.headers, self.text = code, {"Location": location}, text
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise Exception(f"HTTP {self.status_code}")
+
+
+def test_fetch_text_never_follows_a_redirect_to_gov_br(monkeypatch):
+    """12-08 and 12-16: the gov.br Imprensa Nacional portal was stored as 14 acts' new version."""
+    import pytest
+    from src.ingest.dou import DouUnavailable
+    seen = []
+
+    def fake_get(url, **kw):
+        seen.append(kw)
+        return _RedirectResp(302, "https://www.gov.br/imprensanacional/pt-br")
+    monkeypatch.setattr(RD.requests, "get", fake_get)
+    with pytest.raises(DouUnavailable, match="www.gov.br"):
+        RD.fetch_text("https://www.in.gov.br/web/dou/-/portaria-previc-661")
+    assert seen[0]["allow_redirects"] is False
+
+
+def test_sync_stores_nothing_and_stops_asking_dou_after_a_redirect(monkeypatch):
+    from src.ingest.dou import DouUnavailable
+    s3 = _FakeS3()
+    calls = []
+
+    def fetch(u):
+        calls.append(u)
+        raise DouUnavailable("www.in.gov.br redirected (HTTP 302) to www.gov.br")
+    tg = [{"instrument_key": f"port-previc-{n}", "label": "x", "url": f"https://www.in.gov.br/{n}"}
+          for n in (661, 814, 815)]
+    rep = RD.sync_documents(tg, "raw", s3=s3, fetch=fetch, fetch_bcb_fn=_NO_BCB, pause_s=0)
+    assert rep["stored"] == [] and len(rep["errors"]) == 3
+    assert calls == ["https://www.in.gov.br/661"]            # one request, the rest short-circuit
+    assert not [k for k in s3.store if k.endswith(".txt")]

@@ -106,6 +106,8 @@ def fetch_atos(
     fetch_act = act_fetcher or (lambda _url: "")   # tests: no live call unless given one
     try:
         raw = fetcher() or []
+    except dou.DouUnavailable:
+        raise   # in.gov.br is gone (redirect / no results block): source health must say so
     except Exception as exc:  # pragma: no cover - upstream best-effort
         print(f"Warning: CADE DOU fetch failed: {exc}")
         return []

@@ -11,7 +11,11 @@ embedded as JSON in the page's ``*_params`` script tag. Schema verified live
 artType, hierarchyStr}.
 
 Signal: detect_new on stable act ids (urlTitle carries a unique suffix);
-first run seeds baseline. Best-effort scrape — degrades to [] on any parse issue.
+first run seeds baseline. Best-effort scrape — degrades to [] on any parse issue, EXCEPT when
+the site itself is gone: a redirect off www.in.gov.br, or a run whose every page lacks the
+results block, raises ``DouUnavailable`` so source health shows an error, not "ok, 0 acts".
+Since 2026-11-25 every in.gov.br path 302s to www.gov.br/imprensanacional ("Busca do DOU em
+manutenção temporária"); gov.br's terms forbid robots, so a redirect is never followed.
 """
 from __future__ import annotations
 
@@ -20,12 +24,29 @@ import html as _html
 import json
 import re
 import time
+import urllib.parse
 from typing import Any, Callable, Iterable
 
 import requests
 
 SEARCH_URL = "https://www.in.gov.br/consulta/-/buscar/dou"
 ACT_URL = "https://www.in.gov.br/web/dou/-/{slug}"
+_UA = {"User-Agent": "Onca-CI/1.0 (competitive-intelligence)"}
+
+
+class DouUnavailable(RuntimeError):
+    """The DOU site answered with something other than its search: a redirect off
+    www.in.gov.br (never followed — gov.br forbids robots) or a run with no results block."""
+
+
+def _get(url: str, *, params: Any = None, timeout: float = 30) -> requests.Response:
+    """GET on www.in.gov.br only. A redirect is never followed; it raises DouUnavailable."""
+    resp = requests.get(url, params=params, timeout=timeout, headers=_UA, allow_redirects=False)
+    if 300 <= resp.status_code < 400:
+        loc = resp.headers.get("Location") or ""
+        raise DouUnavailable(f"DOU redirected (HTTP {resp.status_code}) to "
+                             f"{urllib.parse.urlparse(loc).hostname or loc or '?'}")
+    return resp
 DEFAULT_LOOKBACK_DAYS = 30
 # #173/#174: "todos" is the ONLY section value whose results include the EXTRA editions
 # (DO1_EXTRA_A/B...), where same-day Medidas Provisórias, decrees and Portarias MF run —
@@ -156,7 +177,17 @@ def fetch_dou(
     run's query/page counts and the terms still saturated at the page limit."""
     today = today or dt.date.today()
     cutoff = today - dt.timedelta(days=lookback_days)
-    fetch = fetcher or _fetch_query
+    raw_fetch = fetcher or _fetch_query
+    probe = {"pages": 0, "blocks": 0}
+
+    def fetch(term: str, section: str, exact_date_: str) -> str:
+        """``raw_fetch``, counting pages that came back and those that are search results."""
+        page_ = raw_fetch(term, section, exact_date_)
+        if page_:
+            probe["pages"] += 1
+            probe["blocks"] += bool(_PARAMS_RE.search(page_))
+        return page_
+
     organ_filters = [o.lower() for o in (organs or [])]
     by_id: dict[str, dict[str, Any]] = {}
     topics = {str(k).strip(): list(v or []) for k, v in (topic_terms or {}).items() if str(k).strip()}
@@ -303,6 +334,8 @@ def fetch_dou(
         return out_
 
     _run(plan)
+    if probe["pages"] and not probe["blocks"]:   # pages came back, none is a search result
+        raise DouUnavailable(f"DOU search returned {probe['pages']} page(s) with no results block")
     out = _finish()
     if classify and follow_citations:
         # #175: a critical MP/Lei/Decreto in this batch (MP 1.394) → search the DOU for the acts
@@ -449,8 +482,10 @@ def extract_act_text(page: str) -> str:
 
 def _fetch_act(url: str) -> str:
     try:
-        resp = requests.get(url, timeout=30, headers={"User-Agent": "Onca-CI/1.0 (competitive-intelligence)"})
+        resp = _get(url)
         return resp.text if resp.status_code == 200 else ""
+    except DouUnavailable:
+        raise
     except Exception as exc:  # pragma: no cover - upstream best-effort
         print(f"Warning: DOU act fetch failed for {url}: {exc}")
         return ""
@@ -465,13 +500,10 @@ def _fetch_query(term: str, section: str, exact_date: str) -> str:
     if delta:
         params["delta"] = delta
     try:
-        resp = requests.get(
-            SEARCH_URL,
-            params=params,
-            timeout=30,
-            headers={"User-Agent": "Onca-CI/1.0 (competitive-intelligence)"},
-        )
+        resp = _get(SEARCH_URL, params=params)
         return resp.text if resp.status_code == 200 else ""
+    except DouUnavailable:
+        raise
     except Exception as exc:  # pragma: no cover - upstream best-effort
         print(f"Warning: DOU query failed for {term}: {exc}")
         return ""
