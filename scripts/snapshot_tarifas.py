@@ -49,8 +49,10 @@ def main() -> int:
     print("current fees by year in force since: " + ", ".join(f"{y}:{n}" for y, n in sorted(since.items())))
     prev_key = th.latest_snapshot_key(s3, args.bucket, before=day)
     if prev_key:
-        ch = th.changes(th.get_json(s3, args.bucket, prev_key), snap)
-        print(f"changes since {prev_key}: {len(ch)}")
+        old = th.get_json(s3, args.bucket, prev_key)
+        ch, moves = th.changes(old, snap), th.list_moves(old, snap)
+        print(f"changes since {prev_key}: {len(ch)} (institutions left the list: {len(moves['left'])}, "
+              f"joined: {len(moves['joined'])})")
     if args.dry_run:
         print("dry run: nothing written")
         return 0

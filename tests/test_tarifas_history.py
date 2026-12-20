@@ -64,6 +64,19 @@ def test_a_failed_table_is_unknown_not_withdrawn():
     assert th.changes(old, new) == [] and th.changes(new, old) == []
 
 
+def test_an_institution_missing_from_one_month_is_a_list_move_not_withdrawn_fees():
+    fee = [{"code": "1101", "service": "Cadastro", "max": 30.0, "since": "2012-08-01"}]
+    old = {"institutions": {"11111111": {"entity_id": "a", "F": fee, "J": []},
+                            "22222222": {"entity_id": "b", "F": fee, "J": []}}}
+    new = {"institutions": {"11111111": {"entity_id": "a", "F": fee, "J": []},
+                            "33333333": {"entity_id": None, "F": fee, "J": []}}}
+    assert th.changes(old, new) == []                      # 2222 left, 3333 joined: not queried
+    assert th.list_moves(old, new) == {"left": [{"cnpj8": "22222222", "entity_id": "b"}],
+                                       "joined": [{"cnpj8": "33333333", "entity_id": None}]}
+    doc = th.changes_doc("2026-12-16", "prev", old, new)
+    assert doc["schema"] == "onca/tarifas-changes/v2" and len(doc["left_list"]) == len(doc["joined_list"]) == 1
+
+
 class FakeS3:
     def __init__(self, objects=None):
         self.objects = dict(objects or {})
@@ -116,6 +129,25 @@ def test_status_only_rebuilds_from_the_stored_snapshot_without_calls():
         raise AssertionError("no Olinda calls in status_only")
     st = th.run_monthly(s3, "b", status_only=True, log=lambda _m: None, snap_fn=boom)
     assert st["date"] == "2026-11-16" and st["previous"] is None and st["changes"] is None
+
+
+def test_status_only_rewrites_the_latest_changes_file_from_stored_snapshots():
+    import gzip
+    import json
+    s3 = FakeS3()
+    th.put_json(s3, "b", th.snapshot_key("2026-11-16"), _snap("2026-11-16", 30.0))
+    gone = _snap("2026-11-16", 30.0)["institutions"]["60701190"]
+    dec = _snap("2026-12-16", 35.0)
+    old = _snap("2026-11-16", 30.0)
+    old["institutions"]["99999999"] = gone                      # in November only
+    th.put_json(s3, "b", th.snapshot_key("2026-11-16"), old)
+    th.put_json(s3, "b", th.snapshot_key("2026-12-16"), dec)
+    th.put_json(s3, "b", "board_history/tarifas_changes/2026-12-16.json.gz", {"changes": ["stale"]})
+    st = th.run_monthly(s3, "b", status_only=True, log=lambda _m: None,
+                        snap_fn=lambda *a, **k: (_ for _ in ()).throw(AssertionError("no calls")))
+    ch = json.loads(gzip.decompress(s3.objects["board_history/tarifas_changes/2026-12-16.json.gz"]))
+    assert [c["kind"] for c in ch["changes"]] == ["changed"] and ch["left_list"][0]["cnpj8"] == "99999999"
+    assert st["changes"] == 1 and st["left_list"] == 1 and st["joined_list"] == 0
 
 
 def test_dry_run_fetches_but_writes_nothing():

@@ -140,10 +140,15 @@ def changes(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[dict[str, An
     effective date changed, plus fees that appeared or were withdrawn.
 
     #395: a table whose call FAILED (``None``) on either side is unknown, not empty; diffing it
-    would report every fee of that institution as withdrawn (or new). Such pairs are skipped."""
+    would report every fee of that institution as withdrawn (or new). Such pairs are skipped.
+
+    Only institutions in BOTH snapshots are diffed: one that left (or joined) the month's list of
+    institutions was not queried that month, so its fees are unknown, not withdrawn (or new). The
+    first live diff (2026-12-16) reported 47 "withdrawn" fees that were all four institutions
+    missing from December's list. ``list_moves`` reports those separately."""
     out = []
     oi, ni = old.get("institutions") or {}, new.get("institutions") or {}
-    for cnpj8 in sorted(set(oi) | set(ni)):
+    for cnpj8 in sorted(set(oi) & set(ni)):
         for c in CLIENT_TYPES:
             if (cnpj8 in oi and (oi[cnpj8] or {}).get(c) is None) or \
                     (cnpj8 in ni and (ni[cnpj8] or {}).get(c) is None):
@@ -160,6 +165,21 @@ def changes(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[dict[str, An
                             "since": fb.get("since") if fb else None,
                             "kind": "new" if not fa else "withdrawn" if not fb else "changed"})
     return out
+
+
+def list_moves(old: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """Institutions that left or joined the month's list (not queried on one side)."""
+    oi, ni = old.get("institutions") or {}, new.get("institutions") or {}
+
+    def row(cnpj8: str, inst: Mapping[str, Any] | None) -> dict[str, Any]:
+        return {"cnpj8": cnpj8, "entity_id": (inst or {}).get("entity_id")}
+    return {"left": [row(k, oi[k]) for k in sorted(set(oi) - set(ni))],
+            "joined": [row(k, ni[k]) for k in sorted(set(ni) - set(oi))]}
+
+
+def changes_doc(day: str, prev: str, old: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
+    return {"schema": "onca/tarifas-changes/v2", "date": day, "previous": prev,
+            "changes": changes(old, new), **{f"{k}_list": v for k, v in list_moves(old, new).items()}}
 
 
 def put_json(s3: Any, bucket: str, key: str, doc: Any) -> None:
@@ -197,7 +217,8 @@ STATUS_KEY = "ops/tarifas/latest.json"              # read by the ADR 030 canary
 
 
 def status_of(snap: Mapping[str, Any], *, key: str, previous: str | None,
-              changes_list: list[dict[str, Any]] | None) -> dict[str, Any]:
+              changes_list: list[dict[str, Any]] | None,
+              moves: Mapping[str, list[Any]] | None = None) -> dict[str, Any]:
     """The small run summary the canary checks: date, coverage, failed share, change counts."""
     insts = snap.get("institutions") or {}
     calls = int(snap.get("calls") or len(insts) * len(CLIENT_TYPES))
@@ -210,7 +231,9 @@ def status_of(snap: Mapping[str, Any], *, key: str, previous: str | None,
             "calls": calls, "failed": int(snap.get("failed") or 0),
             "failed_share": round(int(snap.get("failed") or 0) / calls, 4) if calls else 1.0,
             "previous": previous, "changes": None if changes_list is None else len(changes_list),
-            "changes_by_kind": kinds}
+            "changes_by_kind": kinds,
+            "left_list": None if moves is None else len(moves.get("left_list") or []),
+            "joined_list": None if moves is None else len(moves.get("joined_list") or [])}
 
 
 def run_monthly(s3: Any, bucket: str, *, day: str | None = None, workers: int = 3,
@@ -237,7 +260,9 @@ def run_monthly(s3: Any, bucket: str, *, day: str | None = None, workers: int = 
             raise RuntimeError("no snapshot stored yet")
         snap = get_json(s3, bucket, key)
         prev = latest_snapshot_key(s3, bucket, before=snap["date"])
-        ch = changes(get_json(s3, bucket, prev), snap) if prev else None
+        doc = changes_doc(snap["date"], prev, get_json(s3, bucket, prev), snap) if prev else None
+        if doc is not None:     # derived from two stored snapshots: safe to rewrite
+            put_json(s3, bucket, f"{CHANGES_PREFIX}{snap['date']}.json.gz", doc)
     else:
         emap = eh.load_map(s3, bucket) or {"quarters": [], "roots": {}}
         snap = (snap_fn or snapshot)(day, emap, workers=workers, log=log)
@@ -245,11 +270,10 @@ def run_monthly(s3: Any, bucket: str, *, day: str | None = None, workers: int = 
         prev = latest_snapshot_key(s3, bucket, before=day)
         # write the snapshot first: Olinda keeps no history, so the data is irreplaceable
         put_json(s3, bucket, key, snap)
-        ch = changes(get_json(s3, bucket, prev), snap) if prev else None
-        if ch is not None:
-            put_json(s3, bucket, f"{CHANGES_PREFIX}{day}.json.gz",
-                     {"schema": "onca/tarifas-changes/v1", "date": day, "previous": prev, "changes": ch})
-    st = status_of(snap, key=key, previous=prev, changes_list=ch)
+        doc = changes_doc(day, prev, get_json(s3, bucket, prev), snap) if prev else None
+        if doc is not None:
+            put_json(s3, bucket, f"{CHANGES_PREFIX}{day}.json.gz", doc)
+    st = status_of(snap, key=key, previous=prev, changes_list=doc["changes"] if doc else None, moves=doc)
     s3.put_object(Bucket=bucket, Key=STATUS_KEY, ContentType="application/json", CacheControl="no-cache",
                   Body=json.dumps(st, ensure_ascii=False, indent=1).encode())
     log(json.dumps(st, ensure_ascii=False))
@@ -257,8 +281,8 @@ def run_monthly(s3: Any, bucket: str, *, day: str | None = None, workers: int = 
 
 
 def lambda_handler(event: Any, context: Any) -> dict[str, Any]:
-    """Monthly (the 16th): ``{}`` takes the snapshot; ``{"status_only": true}`` only rebuilds the
-    status; ``{"dry_run": true, "groups": ["13"]}`` fetches and writes nothing. No model calls."""
+    """Monthly (the 16th): ``{}`` takes the snapshot; ``{"status_only": true}`` rebuilds the
+    latest changes file and the status from stored snapshots (no Olinda calls); ``{"dry_run": true, "groups": ["13"]}`` fetches and writes nothing. No model calls."""
     import os
 
     import boto3
