@@ -74,6 +74,21 @@ def _if_none_match(event: dict[str, Any]) -> set[str]:
     return {t.strip().removeprefix("W/") for t in raw.split(",") if t.strip()}
 
 
+def _tenant_decisions(tenant: str | None) -> list[dict[str, Any]] | None:
+    """#424: the caller's own decisions, so its board shows what it decided. None = the read
+    failed: the board is still served, without them, and is not cached."""
+    table = os.environ.get("ONCA_DECISIONS_TABLE")
+    if not table or not tenant:
+        return []
+    from src.synth.decision_log import list_tenant_decisions
+
+    try:
+        return list_tenant_decisions(tenant, table_name=table)
+    except Exception as exc:
+        print(f"feed_api: decisions unavailable: {type(exc).__name__}")
+        return None
+
+
 def upgrade_info() -> dict[str, Any]:
     """#187: may the dashboard send buyers to the storefront yet? OFF until Signals-Storefront
     #6/#7/#8 ship: before that a checkout can't attach to the tenant, and the customer would pay
@@ -143,18 +158,29 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             except Exception as exc:  # no scores yet: the board simply has no panel
                 print(f"feed_api: early-warning scores unavailable: {type(exc).__name__}")
                 ew_bucket = None
+        # #424: the officer suite is SaaS only. The tenant is the VERIFIED claim, the same value
+        # record_decision files under (a Cognito-group user has one without a tenant row).
+        decisions = _tenant_decisions(identity.tenant) if tier != "entry" else []
+        baseline = (cfg or {}).get("tdr_baseline_hours")
         etag = _etag(s3.head_object(Bucket=bucket, Key="feed.json").get("ETag", "") + ew_tag,
                      tenant_id, tier, modules, billing, upgrade,
-                     [(cfg or {}).get(k) for k in ("watchlist", "score_weights", "alert_prefs")])
+                     [(cfg or {}).get(k) for k in ("watchlist", "score_weights", "alert_prefs")]
+                     + [baseline, [[d.get(k) for k in ("decision_id", "verdict", "outcome", "board_adopted")]
+                                   for d in decisions or []]])
         cache = {"cache-control": "private, no-cache", "etag": etag}
-        if etag in _if_none_match(event):
+        if decisions is None:
+            cache = {}
+        elif etag in _if_none_match(event):
             return {"statusCode": 304, "headers": cache, "body": ""}
         raw = s3.get_object(Bucket=bucket, Key="feed.json")["Body"].read()
         # ADR 016/024: an Entry tenant (paid Entry or its trial — effective tier "entry"; an
         # active SaaS sub lifts it to "saas" in tenant_config.effective_entitlement) gets the
         # Entry slice at Entry depth, never the full SaaS projection of its module.
-        project = scope_feed_for_entry_tenant if tier == "entry" else scope_feed_to_modules
-        scoped = project(json.loads(raw), modules)
+        if tier == "entry":
+            scoped = scope_feed_for_entry_tenant(json.loads(raw), modules)
+        else:
+            scoped = scope_feed_to_modules(json.loads(raw), modules, decisions=decisions,
+                                           tdr_baseline_hours=baseline)
         # #302: the tenant's own watchlist / weights, applied inside its scope (never widens it)
         from src.dashboard.watchlist import apply_to_feed
         apply_to_feed(scoped, cfg)

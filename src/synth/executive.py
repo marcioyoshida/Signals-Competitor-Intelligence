@@ -1880,9 +1880,34 @@ def build_cpo(feed: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
 import hashlib
 
 
+# #424: a draft keyed by a company rather than by a dated event comes back; a decision closes it
+# for this many days (decision_log.closing_days reads the number off the id).
+_RECURRING_DAYS = {"avanco_competitivo": 30}
+_REC_DAYS = {"imediato": 30, "30d": 30, "90d": 90, "estrategico": 90}
+
+
 def _tid(kind: str, key: str) -> str:
     """Stable Trajectory id (a decision's context_id links back to it across builds)."""
-    return "traj-" + hashlib.sha1(f"{kind}:{key}".encode()).hexdigest()[:12]
+    days = _RECURRING_DAYS.get(kind)
+    return (f"traj-{days}d-" if days else "traj-") + hashlib.sha1(f"{kind}:{key}".encode()).hexdigest()[:12]
+
+
+def _rec_context(r: dict[str, Any]) -> str:
+    """#424: the id a decision on this recommendation is filed under. The figures in the text are
+    left out: "momentum +20,7" and "+18,2" tomorrow are the same advice."""
+    text = re.sub(r"[\d.,+\-%]+", "", str(r.get("text") or ""))
+    basis = [r.get("officer"), r.get("action"), r.get("entity"), r.get("evidence_id"),
+             " ".join(text.split()).lower()]
+    digest = hashlib.sha1("|".join(str(x or "") for x in basis).encode()).hexdigest()[:12]
+    return f"rec-{_REC_DAYS.get(r.get('horizon'), 30)}d-{digest}"
+
+
+def _mark_decided(item: dict[str, Any], by_ctx: dict[str, dict[str, Any]]) -> bool:
+    d = by_ctx.get(item.get("context_id") or item.get("id"))
+    item["decided"] = bool(d)
+    item["verdict"] = d.get("verdict") if d else None
+    item["decision_id"] = d.get("decision_id") if d else None
+    return bool(d)
 
 
 def _traj(kind, title, officer, severity, briefing, *, industries=None, evidence_ids=None,
@@ -2117,15 +2142,12 @@ def build_executive(feed: dict[str, Any], *, decisions: list[dict[str, Any]] | N
     # it with whether a decision already exists (context_id == trajectory.id) so the officer sees
     # an explicit pending worklist (undecided) vs the resolved ones, lifting capture.
     flow = build_flow(feed, ctx)
-    _by_ctx = {d.get("context_id"): d for d in (decisions or []) if d.get("context_id")}
-    n_drafts = 0
-    for t in flow:
-        d = _by_ctx.get(t.get("id"))
-        t["decided"] = bool(d)
-        t["verdict"] = d.get("verdict") if d else None
-        t["decision_id"] = d.get("decision_id") if d else None
-        if not d:
-            n_drafts += 1
+    from src.synth.decision_log import is_closing
+    _by_ctx: dict[str, dict[str, Any]] = {}
+    for d in sorted(decisions or [], key=lambda d: str(d.get("created_at") or "")):
+        if d.get("context_id") and is_closing(d):
+            _by_ctx[d["context_id"]] = d   # the newest one that still closes the item
+    n_drafts = sum(not _mark_decided(t, _by_ctx) for t in flow)
     if isinstance(metrics, dict):
         metrics["n_drafts"] = n_drafts
     out = {
@@ -2147,6 +2169,15 @@ def build_executive(feed: dict[str, Any], *, decisions: list[dict[str, Any]] | N
         "cpo": build_cpo(feed, ctx),
     }
     _plain_titles(out)
+    # #424: recommendations and weekly priorities keep their decided state too, not only the flow.
+    for off in ("cso", "cro", "risk", "cco", "cpo"):
+        for r in ((out[off] or {}).get("panels") or {}).get("recommendations") or []:
+            r["context_id"] = _rec_context(r)
+            _mark_decided(r, _by_ctx)
+    for w in (((out["cso"] or {}).get("weekly") or {}).get("by_industry") or {}).values():
+        for p in w.get("top_priorities") or []:
+            p["context_id"] = f"weekly:{p.get('id') or (p.get('decision') or {}).get('entity')}"
+            _mark_decided(p, _by_ctx)
     return out
 
 

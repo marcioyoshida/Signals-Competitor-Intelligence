@@ -119,3 +119,14 @@ cleanups we've done by hand become a one-command revert).
   hole (as #52 proved after `37fb048`).
 - **A separate provenance/lineage service** — deferred: inline `_prov` + a log is enough at
   this scale and keeps a single-read entity.
+
+## Addendum — One word is not a fund's name (2026-12-24, #416)
+
+Discovery had given FII/FIAGRO funds a single word of their legal name as an alias (IMOBILIARIO,
+PRIME, HIGH, CAPITAL). In structured sources that word claimed other funds' CVM offers, and cards
+were published under the wrong fund.
+
+- **Write:** neither discovery nor any automated source can add a one-word, non-ticker alias to a fund.
+- **Match:** an unvetted fund needs its ticker or a multi-word name. When a filing names its issuer
+  by CNPJ, that fund is bound first and no other fund can claim the filing by name.
+- **Clean-up:** `scripts/fund_alias_cleanup.py` (dry run by default, backup and journal on `--apply`).

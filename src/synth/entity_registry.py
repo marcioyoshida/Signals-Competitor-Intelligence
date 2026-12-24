@@ -1166,6 +1166,13 @@ def auto_create_from_entrant(
     return entity_id
 
 
+def _loose_word(form: Any) -> bool:
+    """#416: a single word that is neither a ticker nor a ``TICKER:`` form ("IMOBILIARIO",
+    "PRIME", "HIGH")."""
+    f = str(form or "").strip().upper()
+    return bool(f) and " " not in f and not _TICKER_ALIAS.match(f)
+
+
 def accumulate_aliases(
     entity_id: str,
     forms: Iterable[str],
@@ -1209,6 +1216,8 @@ def accumulate_aliases(
         f = str(raw or "").strip()
         if len(f) < 4:  # too short to be a safe substring key for resolve_entities
             continue
+        if vehicle and _is_automated(source) and _loose_word(f):
+            continue  # #416: one word of a fund's name is not its identity
         if vehicle:  # #201: a fund never picks up a name another entity owns, even as a form
             na0 = normalize_alias(f)
             owner0 = t.get_item(Key={"pk": f"ALIAS#{na0}"}).get("Item") if na0 else None
@@ -2487,6 +2496,7 @@ _CNPJ_ROOT_CACHE: dict[str, str] | None = None
 # {merged twin -> surviving id} from `canonical_id` (chains followed, cycles dropped) —
 # filled by the same scan; see `load_canonical_map`.
 _CANON_CACHE: dict[str, str] | None = None
+_VEHICLE_CACHE: frozenset[str] | None = None  # #416: fund vehicles, off the same scan
 
 
 def _follow_canonical(raw: dict[str, str]) -> dict[str, str]:
@@ -2507,13 +2517,14 @@ def _load_maps(
     table: Any | None = None, force: bool = False
 ) -> tuple[dict[str, list[str]], dict[str, bool], set[str], dict[str, str]]:
     global _ALIAS_MAP_CACHE, _TRUST_MAP_CACHE, _AMBIG_TOKENS_CACHE, _CNPJ_ROOT_CACHE
-    global _CANON_CACHE
+    global _CANON_CACHE, _VEHICLE_CACHE
     if (
         _ALIAS_MAP_CACHE is not None
         and _TRUST_MAP_CACHE is not None
         and _AMBIG_TOKENS_CACHE is not None
         and _CNPJ_ROOT_CACHE is not None
         and _CANON_CACHE is not None
+        and _VEHICLE_CACHE is not None
         and not force
     ):
         return _ALIAS_MAP_CACHE, _TRUST_MAP_CACHE, _AMBIG_TOKENS_CACHE, _CNPJ_ROOT_CACHE
@@ -2524,6 +2535,7 @@ def _load_maps(
     roots: dict[str, str] = {}
     root_owners: dict[str, set[str]] = {}
     merged: dict[str, str] = {}
+    vehicles: set[str] = set()
     kwargs: dict[str, Any] = {}
     while True:
         resp = t.scan(**kwargs)
@@ -2536,6 +2548,8 @@ def _load_maps(
                 cid = it.get("canonical_id")
                 if cid and str(cid) != eid:
                     merged[eid] = str(cid)
+                if _is_vehicle(it):
+                    vehicles.add(eid)
                 # The entity's own common-word tokens feed the free-text
                 # ambiguity set (precise: STONE, not the distinctive STONECO).
                 for tok in it.get("ambiguous_tokens") or []:
@@ -2558,6 +2572,7 @@ def _load_maps(
     _ALIAS_MAP_CACHE, _TRUST_MAP_CACHE, _AMBIG_TOKENS_CACHE, _CNPJ_ROOT_CACHE = (
         aliases, trust, ambig, roots)
     _CANON_CACHE = _follow_canonical(merged)
+    _VEHICLE_CACHE = frozenset(vehicles)
     return aliases, trust, ambig, roots
 
 
@@ -2578,6 +2593,13 @@ def load_canonical_map(table: Any | None = None, force: bool = False) -> dict[st
     """
     _load_maps(table, force)
     return dict(_CANON_CACHE or {})
+
+
+def load_vehicle_ids(table: Any | None = None, force: bool = False) -> frozenset[str]:
+    """Ids of the FII/FIAGRO fund vehicles (cached, same scan as the aliases). #416: a fund is
+    identified by CNPJ, ticker or full name, never by one loose word of its name."""
+    _load_maps(table, force)
+    return _VEHICLE_CACHE or frozenset()
 
 
 def load_trust_map(table: Any | None = None, force: bool = False) -> dict[str, bool]:
@@ -2645,13 +2667,14 @@ def set_ambiguous_tokens(entity_id: str, tokens: Iterable[str],
 
 def clear_cache() -> None:
     global _ALIAS_MAP_CACHE, _TRUST_MAP_CACHE, _AMBIG_TOKENS_CACHE, _ROLE_MAP_CACHE
-    global _CNPJ_ROOT_CACHE, _CANON_CACHE
+    global _CNPJ_ROOT_CACHE, _CANON_CACHE, _VEHICLE_CACHE
     _ALIAS_MAP_CACHE = None
     _TRUST_MAP_CACHE = None
     _AMBIG_TOKENS_CACHE = None
     _ROLE_MAP_CACHE = None
     _CNPJ_ROOT_CACHE = None
     _CANON_CACHE = None
+    _VEHICLE_CACHE = None
 
 
 # --- Curation CRUD (operator API surface) --------------------------------------

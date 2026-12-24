@@ -228,6 +228,8 @@ def get_tenant_config(tenant_id: str | None, *, table: Any | None = None) -> dic
         # Live 2026-11-02 this field was dropped here, so an override never took effect.
         "api_quota_tokens": int(item["api_quota_tokens"]) if item.get("api_quota_tokens") else None,
         "custom_domain": item.get("custom_domain") or None,   # #306
+        # #424: this client's own decision time before Onça, in hours (None = never recorded)
+        "tdr_baseline_hours": float(item["tdr_baseline_hours"]) if item.get("tdr_baseline_hours") else None,
     }
 
 
@@ -331,7 +333,8 @@ _PREF_FIELDS = ("watchlist", "score_weights", "alert_prefs", "prefs_updated_at",
                 "model_admins",   # #347: who may connect the tenant's own model (BYOK)
                 # #350: the external id the tenant's own Bedrock role trusts. Losing it on a
                 # re-put would break the client's trust policy, so it is carried like a pref.
-                "model_external_id")
+                "model_external_id",
+                "tdr_baseline_hours")   # #424: recorded once with the client; a re-put must keep it
 # #379: the operator-onboarding stamp {cohort, expires_on, by, at, request_id}. A re-put that
 # dropped it would turn a comp tenant into one the reports count as a customer, and one that
 # `onboard` expire/remove refuses to touch.
@@ -374,6 +377,29 @@ def set_tenant_prefs(tenant_id: str, *, watchlist: list[str] | None = None,
     return {"watchlist": list(item.get("watchlist") or []),
             "score_weights": {k: float(v) for k, v in (item.get("score_weights") or {}).items()},
             "alert_prefs": dict(item.get("alert_prefs") or {})}
+
+
+def set_tenant_tdr_baseline(tenant_id: str, hours: Any, *, table: Any | None = None) -> float:
+    """#424: record ONE client's decision time before Onça (hours), measured with that client. An
+    update on an EXISTING row; KeyError for an unknown tenant, ValueError for a bad number."""
+    from decimal import Decimal
+
+    try:
+        h = float(hours)
+    except (TypeError, ValueError):
+        raise ValueError("hours must be a number") from None
+    if not 0 < h < 100_000:
+        raise ValueError("baseline hours must be > 0")
+    try:
+        _table(table).update_item(
+            Key={"tenant_id": str(tenant_id)}, UpdateExpression="SET tdr_baseline_hours = :h",
+            ConditionExpression="attribute_exists(tenant_id)",
+            ExpressionAttributeValues={":h": Decimal(str(h))})
+    except Exception as exc:
+        if "ConditionalCheckFailed" in type(exc).__name__ or "ConditionalCheckFailed" in str(exc):
+            raise KeyError(tenant_id) from None
+        raise
+    return h
 
 
 def set_model_admins(tenant_id: str, emails: list[str], *, table: Any | None = None) -> list[str]:

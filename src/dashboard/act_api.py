@@ -361,6 +361,11 @@ def _act_record_decision(args: dict[str, Any], actor: str) -> tuple[str, int, di
         )
     except ValueError as exc:
         return "blocked", 400, {"error": str(exc)}
+    except decision_log.AlreadyDecided as exc:   # #424: one decision per item and client
+        return "blocked", 409, {"error": "este item já tem uma decisão registrada",
+                                "already_decided": True,
+                                "decision_id": exc.existing.get("decision_id"),
+                                "verdict": exc.existing.get("verdict")}
     return "applied", 200, {"decision_id": item["decision_id"], "verdict": item["verdict"],
                             "officer": item.get("officer"), "industry": item.get("industry")}
 
@@ -437,11 +442,22 @@ def _act_record_engagement(args: dict[str, Any], actor: str) -> tuple[str, int, 
 
 
 def _act_set_tdr_baseline(args: dict[str, Any], actor: str) -> tuple[str, int, dict[str, Any]]:
-    """apply: record the per-tenant §E **TDR baseline** (DEC-2) — the executive's typical pre-Onça
-    decision latency, in hours. A REAL measured number supplied by the tenant, never assumed; it
-    survives without a redeploy and activates the Time-to-Decision-Reduction metric."""
+    """apply: record the §E **TDR baseline** (DEC-2) — the typical pre-Onça decision latency, in
+    hours. A REAL number measured with the client, never assumed. Operator only: with ``tenant_id``
+    it is that client's baseline (#424), without it the operator board's own."""
     from src.synth import decision_log
 
+    tenant_id = str(args.get("tenant_id") or "").strip()
+    if tenant_id:
+        from src.dashboard.tenant_config import set_tenant_tdr_baseline
+
+        try:
+            hours = set_tenant_tdr_baseline(tenant_id, args.get("hours"))
+        except ValueError as exc:
+            return "blocked", 400, {"error": str(exc)}
+        except KeyError:
+            return "noop", 404, {"detail": "unknown tenant", "tenant_id": tenant_id}
+        return "applied", 200, {"baseline_hours": hours, "tenant_id": tenant_id}
     try:
         item = decision_log.set_tdr_baseline(args.get("hours"), actor=actor)
     except ValueError as exc:

@@ -1154,7 +1154,9 @@ def _scope_sector_blocks(feed: dict[str, Any], keep: set[str], row_ok: Any) -> d
     }
 
 
-def scope_feed_to_modules(feed: dict[str, Any], modules: Any) -> dict[str, Any]:
+def scope_feed_to_modules(feed: dict[str, Any], modules: Any, *,
+                          decisions: list[dict[str, Any]] | None = None,
+                          tdr_baseline_hours: float | None = None) -> dict[str, Any]:
     """Server-authoritative per-tenant projection (issue #48 / ADR 016 SaaS): the full
     feed scoped to a tenant's licensed ``modules`` (industries). Unlike the Entry fork it
     keeps full depth, industry labels, and corporate groups — and, per the ADR-017 tier-1
@@ -1164,6 +1166,10 @@ def scope_feed_to_modules(feed: dict[str, Any], modules: Any) -> dict[str, Any]:
     Identical delivery for the two tier-1 planes (your framing): SaaS serves this from the
     shared multi-tenant endpoint; an AWS Marketplace tenant runs the same projection in its
     own account. The read boundary is the same either way.
+
+    ``decisions`` (#424) are the CALLER'S OWN tenant's decisions, read by the feed API: they put
+    the decided state, the outcome reviews and the metrics back into the rebuilt officer block.
+    The full feed's own decision rollup is never carried over (it covers every tenant).
     """
     keep = {str(i).strip().lower() for i in (modules or [])}
     attrs = feed.get("entity_attrs") or {}
@@ -1263,7 +1269,8 @@ def scope_feed_to_modules(feed: dict[str, Any], modules: Any) -> dict[str, Any]:
             "source_coverage": {},
         }
     )
-    out["executive"] = _rescope_executive(out)
+    out["executive"] = _rescope_executive(out, decisions=decisions,
+                                          tdr_baseline_hours=tdr_baseline_hours)
     return out
 
 
@@ -1550,7 +1557,9 @@ def derive_sample_feed(
     return out
 
 
-def _rescope_executive(scoped_feed: dict[str, Any]) -> dict[str, Any]:
+def _rescope_executive(scoped_feed: dict[str, Any], *,
+                       decisions: list[dict[str, Any]] | None = None,
+                       tdr_baseline_hours: float | None = None) -> dict[str, Any]:
     """`feed.executive` is DERIVED from the sections above (cards/distress/reputation/...),
     but it was never itself re-scoped by either projection above — `GET /api/feed` and the
     public, no-auth `feed.entry.json` both carried the FULL unscoped officer dashboard (CSO/
@@ -1561,7 +1570,8 @@ def _rescope_executive(scoped_feed: dict[str, Any]) -> dict[str, Any]:
     try:
         from src.synth import executive
 
-        return executive.build_executive(scoped_feed)
+        return executive.build_executive(scoped_feed, decisions=decisions,
+                                         tdr_baseline_hours=tdr_baseline_hours)
     except Exception as exc:  # pragma: no cover - fail closed, never leak the unscoped block
         print(f"Warning: scoped executive rebuild failed: {exc}")
         return {"officers": [], "cso": {}}

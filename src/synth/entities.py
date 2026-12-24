@@ -182,6 +182,19 @@ def _trust_map() -> dict[str, bool]:
     return {}
 
 
+def _vehicle_ids() -> frozenset[str]:
+    """FII/FIAGRO fund entities from the registry (#416); empty without a registry (the
+    built-in seed holds no funds)."""
+    if os.environ.get("ONCA_ENTITIES_TABLE"):
+        try:
+            from src.synth import entity_registry
+
+            return entity_registry.load_vehicle_ids()
+        except Exception as exc:  # pragma: no cover - graceful fallback
+            print(f"Warning: fund vehicle map unavailable: {exc}")
+    return frozenset()
+
+
 def _attribution_role_map() -> dict[str, str]:
     """{entity_id: attribution_role} — the registry when configured, else the
     curated seed (so operator/data_provider/regulator entities are subject-bound
@@ -666,7 +679,11 @@ def resolve_entities(item: dict[str, Any]) -> list[str]:
     prefilter = os.environ.get("ONCA_RESOLVE_PREFILTER", "true").lower() in ("1", "true", "yes")
     blob_words = frozenset(_TOK.findall(blob)) if prefilter else frozenset()
     tok_index = _entity_token_index() if prefilter else {}
-    found: list[str] = []
+    vehicles = _vehicle_ids()
+    # #416: a CVM offer names its issuer by CNPJ. That is exact evidence, so it binds first, and
+    # no OTHER fund may claim the offer by name.
+    issuer = resolve_by_cnpj(item.get("issuer_cnpj")) if item.get("issuer_cnpj") else None
+    found: list[str] = [issuer] if issuer else []
     for entity_id, aliases in _alias_map().items():
         if prefilter:
             toks, has_ticker = tok_index.get(entity_id, (frozenset(), True))
@@ -681,6 +698,14 @@ def resolve_entities(item: dict[str, Any]) -> list[str]:
         )
         if not kinds:
             continue
+        if entity_id in vehicles:
+            # #416: discovery gave funds one loose word of their name as an alias (IMOBILIARIO,
+            # PRIME, HIGH), and in a structured source that word claimed other funds' offers.
+            # An unvetted fund needs its ticker or a multi-word name.
+            if not trusted and kinds == {"ambiguous"}:
+                continue
+            if issuer and entity_id != issuer and "strong" not in kinds:
+                continue
         resolve = ("strong" in kinds or "distinct" in kinds) or not (free_text or (reg_act and not trusted))
         if not resolve:
             continue  # ambiguous token in free text → dropped (precision over recall)
@@ -712,7 +737,8 @@ def resolve_entities(item: dict[str, Any]) -> list[str]:
             and (_entity_source_only(aliases, blob) or _entity_advisor_only(aliases, blob))
         ):
             continue
-        found.append(entity_id)
+        if entity_id not in found:
+            found.append(entity_id)
     # #377: fold merged twins BEFORE the id-keyed cross-refs below, so "Itaú Unibanco …
     # consórcio" reaches itau-consorcio through the survivor `itau`.
     found = canonical_ids(found)

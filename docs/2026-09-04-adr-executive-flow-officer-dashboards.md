@@ -370,3 +370,28 @@ sister ADR in `Signals-Sectorial-Intelligence` (regulated-sectors domain). Issue
 - **Entity binding.** Rows bind to tracked entities by CNPJ root first, then by exact legal name, then by a conservative name key (suffixes and a leading "Banco" dropped, plus the register's parenthesised short name). An ambiguous key binds nothing. A bound row takes its entity's industries; an unbound row gets industries inferred from its legal name.
 - **Tenant scoping.** `bcb_supervision` is scoped like the #193 enforcement register in both tenant projections and emptied for the anonymous sample.
 - **CRO board.** A new band, "Supervisão do Banco Central", has two panels: BCB sanctions to institutions (grouped per institution and day, 180 days) and Pix data incidents (24 months).
+
+## Addendum — A client's own decisions (2026-12-24, #424)
+
+`GET /api/feed` rebuilds the officer block for each client from its scoped feed. Until #424 it did
+so without decisions, so a client's metrics, outcome reviews and "decided" marks were always empty.
+
+- **Read path.** Decisions carry `dec_tenant`, the key of the sparse index `decisions_by_tenant` on
+  the entities table. The feed function may `Query` that index and nothing else in the table. If the
+  read fails, the board is served without decisions and without an ETag.
+- **One decision per item and client.** `record_decision` takes a slot (`DECLOCK#…`) with a
+  conditional write; a second decision answers 409 `already_decided` with the one that stands.
+- **How long a decision closes an item** (`decision_log.closing_days`, read off the item id):
+
+  | Item | Closed for |
+  |---|---|
+  | Flow draft about a dated act or an insolvency (`traj-…`) | good |
+  | Competitive-momentum draft (`traj-30d-…`) | 30 days |
+  | Recommendation (`rec-30d-…`, `rec-90d-…`) | 30 days; 90 for the 90-day and strategic horizons |
+  | Weekly priority (`weekly:<card>`) | 7 days |
+
+  Card ids name a company, not an event, so closing them for good would hide later news about it.
+  A postponed decision (`adiado`) closes nothing.
+- **Baseline.** A client's time-to-decision baseline is on its tenant row. The operator records it
+  with `set_tdr_baseline` and a `tenant_id`; without one it is the operator board's own.
+- **The operator feed is unchanged:** it still rolls up every tenant, and is never sent to a client.

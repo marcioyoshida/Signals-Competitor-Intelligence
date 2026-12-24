@@ -175,6 +175,13 @@ class OncaPrototypeStack(Stack):
                 point_in_time_recovery_enabled=True
             ),
         )
+        # #424: a client's own decisions, read by the feed API. Sparse: only DECISION# rows carry
+        # `dec_tenant` (decision_log.TENANT_INDEX), so the registry itself is not in this index.
+        entities_table.add_global_secondary_index(
+            index_name="decisions_by_tenant",
+            partition_key=dynamodb.Attribute(name="dec_tenant", type=dynamodb.AttributeType.STRING),
+            sort_key=dynamodb.Attribute(name="created_at", type=dynamodb.AttributeType.STRING),
+        )
         # Exposed so OTHER stacks in this same App (e.g. OncaGdeltBridgeStack's Receita
         # BigQuery discovery function) can reference it as a real CDK token — CDK wires
         # the CloudFormation cross-stack export/import automatically — instead of a
@@ -2679,8 +2686,14 @@ class OncaPrototypeStack(Stack):
                 "ONCA_EARLY_WARNING_LIVE": "true",
                 # operator = the owner's own login (owner, 2026-12-06)
                 "ONCA_EARLY_WARNING_TENANTS": "qa-internal-admin,operator",
+                # #424: NOT named ONCA_ENTITIES_TABLE, which would switch on registry loading here
+                "ONCA_DECISIONS_TABLE": entities_table.table_name,
             },
         )
+        # #424: query the tenant index and nothing else in the registry table
+        feed_api_fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["dynamodb:Query"],
+            resources=[f"{entities_table.table_arn}/index/decisions_by_tenant"]))
         # #397 M4: the one scores object, read-only (written by OncaEarlyWarningStack)
         # GetObject on that key only (no List, no bucket-level reads): a missing key answers 403,
         # which feed_api treats like "no scores yet".

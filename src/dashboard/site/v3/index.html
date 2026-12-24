@@ -3467,6 +3467,16 @@ function flowBand() {
   const nd = FLOW.filter(t => !t.decided).length;
   return band("Fluxo executivo", `incidente → decisão · ${pl(nd, "rascunho pendente", "rascunhos pendentes")}`, `<div class="trajs" data-cap="3">${cards}</div>`, { nav: "flow" });
 }
+// #424: a decided item stays decided on reload (the feed carries it), and the server refuses a
+// second decision on it (409 already_decided): show the one that stands.
+function doneHtml(x, note) {
+  return `<span class="done">✓ ${U.esc(x.verdict || "decidido")}</span>` + (note ? `<span class="hd-note">${U.esc(note)}</span>` : "");
+}
+function capHtml(x, i) {
+  return `<div class="cap">` + (x.decided ? doneHtml(x)
+    : `<button data-v="aprovado" data-i="${i}">Aprovar</button><button data-v="rejeitado" data-i="${i}">Rejeitar</button>`) + `</div>`;
+}
+const TAKEN = "este item já tinha uma decisão registrada";
 async function captureTraj(btn, extra) {
   const t = FLOW[Number(btn.getAttribute("data-i"))]; if (!t) return;
   const verdict = btn.getAttribute("data-tv"), f = btn.closest(".traj-f");
@@ -3476,6 +3486,11 @@ async function captureTraj(btn, extra) {
     args: { officer: t.officer, recommendation: t.title, verdict, industry, action_ref: t.action_ref,
             evidence_id: (t.evidence_ids || [])[0], context_id: t.id, started_at: SEEN[t.id],
             rationale: x.note || null } });
+  if (res && res.already_decided) {
+    t.decided = true; t.verdict = res.verdict;
+    f.querySelectorAll(".dconf, button[data-tv]").forEach(n => n.remove());
+    f.insertAdjacentHTML("beforeend", doneHtml(t, TAKEN)); return;
+  }
   if (!res || !res.decision_id) return false;
   t.decided = true; t.verdict = verdict;
   const card = btn.closest(".traj"); if (card) { card.dataset.did = res.decision_id; card.dataset.off = t.officer; }
@@ -3552,12 +3567,14 @@ function metricsBand() {
   const tilesArr = [tile("Feedback", c.feedback == null ? "—" : c.feedback, "resultado favorável"),
     tile("Influência", c.influence == null ? "—" : c.influence, "com resultado"),
     // the rollup drops our own traffic (QA, operator, owner) and says how much
-    tile("Engajamento", c.engagement == null ? "—" : c.engagement, `${eng.n_interest || 0} interações de clientes` +
-      (eng.internal_excluded ? ` · ${nf(eng.internal_excluded)} internas excluídas` : ""), null, "interest"),
+    // #424: a client's own feed carries no usage rollup, so it gets no "0 interações" tile
+    ...(ADMIN || eng.n_interest ? [tile("Engajamento", c.engagement == null ? "—" : c.engagement, `${eng.n_interest || 0} interações de clientes` +
+      (eng.internal_excluded ? ` · ${nf(eng.internal_excluded)} internas excluídas` : ""), null, "interest")] : []),
     tile("Board", c.board == null ? "—" : c.board, `${mm.n_board_flagged || 0} escalados`)];   // no list of board-escalated decisions on this board
   const tdrStr = m.tdr != null ? `<b style="color:var(--primary)">tempo de decisão −${m.tdr}%</b> · ` : "";
   // DEC-2: record the per-tenant TDR baseline (real pre-Onça latency) — no baseline yet ⇒ offer it.
-  const needBase = m.tdr == null && m.tdr_baseline_hours == null;
+  // #424: only the operator records it (a client's is stored on its own row, with the Onça team).
+  const needBase = ADMIN && m.tdr == null && m.tdr_baseline_hours == null;
   const baseCtl = needBase
     ? `<div style="padding:2px var(--s2) 0"><span class="hd-note">Registrar linha de base — tempo médio de decisão ANTES do Onça (h): </span>
         <input id="tdrBase" class="field tdr-in" type="number" min="1" step="1" inputmode="numeric" aria-label="Horas"> <button id="tdrSet" class="btn btn--sm">Registrar</button></div>`
@@ -4710,7 +4727,7 @@ function weeklyBand() {
     const cls = WEEKLY_SOWHAT_CLS[p.so_what] || "low";
     return `<div class="rec" data-i="${i}"><div class="rec-t">${bandBadge(cls, p.so_what)} ${U.esc(p.entity_label || "")} — ${U.esc(clipW(p.title, 160))}</div>
       <div class="rec-a">→ ${U.esc(p.decision.text)}${p.id ? ` · <a href="#" data-ev="${U.esc(p.id)}">evidência</a>` : ""}</div>
-      <div class="cap"><button data-v="aprovado" data-i="${i}">Aprovar</button><button data-v="rejeitado" data-i="${i}">Rejeitar</button></div></div>`;
+      ${capHtml(p, i)}</div>`;
   }).join("") : U.empty("Sem prioridades na janela.", "", "○");
   return band("Briefing semanal", "semana vs. semana anterior · a partir dos sinais monitorados",
     `<div class="panel"><div class="panel__bd" style="padding:var(--s4)">
@@ -4727,9 +4744,11 @@ async function captureWeekly(btn, extra) {
   const industry = SECTOR !== "__all__" ? SECTOR : (d.industries && d.industries[0]) || null;
   const res = await postAct({ intent: "record_decision", officer: "cso", idempotency_key: x.idem,
     args: { officer: "cso", recommendation: d.text, verdict, industry, action_ref: d.action,
-      evidence_id: d.evidence_id || p.id, context_id: "weekly:" + (p.id || d.entity),
+      evidence_id: d.evidence_id || p.id, context_id: p.context_id || "weekly:" + (p.id || d.entity),
       started_at: SEEN["weekly:" + btn.getAttribute("data-i") + ":" + (p.id || "")], rationale: x.note || null } });
+  if (res && res.already_decided) { p.decided = true; p.verdict = res.verdict; cap.innerHTML = doneHtml(p, TAKEN); return; }
   if (!res || !res.decision_id) return false;
+  p.decided = true; p.verdict = verdict;
   const rcard = cap.closest(".rec"); if (rcard) { rcard.dataset.did = res.decision_id; rcard.dataset.off = "cso"; }
   cap.innerHTML = `<span class="done">✓ ${verdict}</span><span class="hd-note">resultado:</span>
     <select data-did="${res.decision_id}" class="ocsel"><option value="pendente">pendente</option>
@@ -4749,7 +4768,7 @@ function renderRecs(recs) {
     return `<div class="hz"><h3>${label}</h3>` + (items.length ? items.map(([r, i]) =>
       `<div class="rec" data-i="${i}"><div class="rec-t">${U.esc(r.text)}</div>
         <div class="rec-a">→ ${U.esc(actionPt(r.action))}${r.evidence_id ? ` · <a href="#" data-ev="${U.esc(r.evidence_id)}">evidência</a>` : ""}</div>
-        <div class="cap"><button data-v="aprovado" data-i="${i}">Aprovar</button><button data-v="rejeitado" data-i="${i}">Rejeitar</button></div></div>`).join("")
+        ${capHtml(r, i)}</div>`).join("")
       : `<div class="hz-empty">—</div>`) + `</div>`;
   }).join("") + `</div>`;
   el.querySelectorAll("a[data-ev]").forEach(a => a.addEventListener("click", (e) => { e.preventDefault(); onEvidence(a); }));
@@ -4762,8 +4781,10 @@ async function capture(btn, extra) {
   const industry = SECTOR !== "__all__" ? SECTOR : (r.industries && r.industries[0]) || null;
   const res = await postAct({ intent: "record_decision", officer: OFFICER, idempotency_key: x.idem,
     args: { officer: OFFICER, recommendation: r.text, verdict, industry, action_ref: r.action, evidence_id: r.evidence_id,
-            context_id: r.horizon, started_at: SEEN["rec:" + r.horizon + ":" + r.text], rationale: x.note || null } });
+            context_id: r.context_id || r.horizon, started_at: SEEN["rec:" + r.horizon + ":" + r.text], rationale: x.note || null } });
+  if (res && res.already_decided) { r.decided = true; r.verdict = res.verdict; cap.innerHTML = doneHtml(r, TAKEN); return; }
   if (!res || !res.decision_id) return false;
+  r.decided = true; r.verdict = verdict;
   const rcard = cap.closest(".rec"); if (rcard) { rcard.dataset.did = res.decision_id; rcard.dataset.off = OFFICER; }
   cap.innerHTML = `<span class="done">✓ ${verdict}</span><span class="hd-note">resultado:</span>
     <select data-did="${res.decision_id}" class="ocsel"><option value="pendente">pendente</option>

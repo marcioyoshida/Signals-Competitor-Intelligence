@@ -55,7 +55,7 @@ _STOP = frozenset(
         "que", "se", "su", "seu", "sua", "seus", "suas", "este", "esta", "isto",
         "the", "of", "and", "or", "in", "on", "at", "to", "for", "by", "from",
         "fiagro", "fiagros", "fii", "fiis", "fundo", "fundos", "classe", "classes",
-        "cota", "cotas", "imobiliário", "imobiliários", "imobiliaria", "imobiliarias",
+        "cota", "cotas", "imobiliário", "imobiliario", "imobiliários", "imobiliarios", "imobiliaria", "imobiliarias",
         "agro", "crédito", "credito", "rural", "agrícola", "agricola", "imob",
         "ltda", "sa", "s.a.", "s/a", "me", "epp", "eireli", "inc", "corp",
         # consórcio legal-form words (issue #46) — so a razão social reduces to its brand.
@@ -295,7 +295,9 @@ def _profile_from_fiagro(row: dict[str, Any]) -> dict[str, Any]:
         forms.append(f"TICKER:{ticker}")
     # Short distinctive brand: first 2–3 meaningful tokens of the name.
     brand = _brand_from_name(name)
-    if brand and brand.upper() not in {f.upper() for f in forms}:
+    # #416: a one-word brand ("PRIME", "HIGH") is a display name, never an alias: every fund
+    # whose name holds that word would match this one.
+    if brand and " " in brand and brand.upper() not in {f.upper() for f in forms}:
         forms.append(brand)
     # Prefer a clean brand, then the ticker; never the raw messy legal name as the
     # display. ``auto_ok`` gates auto-create: a fund with neither a ticker nor a

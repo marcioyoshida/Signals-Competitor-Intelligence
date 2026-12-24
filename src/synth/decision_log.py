@@ -12,7 +12,12 @@ patterns justify it.) The §H CORS beacon later appends consulted-source links t
 """
 from __future__ import annotations
 
+import datetime as _dt
+import hashlib
+import os
+import re
 import uuid
+from decimal import Decimal
 from typing import Any
 
 from src.synth import entity_registry as _er
@@ -30,6 +35,77 @@ _OUTCOMES = {"pendente", "favoravel", "desfavoravel", "neutro"}
 # key the decision as ``DECISION#<id>`` (the item pk), so ``entity_history`` reads it back.
 _MISSING = object()
 _GOVERNED_FIELDS = ("outcome", "board_adopted")  # rollback-supported reward-signal labels
+
+
+# #424: a client reads its decisions through this sparse index (key ``dec_tenant``, written on
+# decisions only), never by scanning the registry.
+TENANT_INDEX = "decisions_by_tenant"
+
+
+class AlreadyDecided(Exception):
+    """A second decision on an item this tenant has already closed (#424)."""
+
+    def __init__(self, existing: dict[str, Any]) -> None:
+        super().__init__("already decided")
+        self.existing = existing
+
+
+def closing_days(context_id: str | None) -> int | None:
+    """How long a decision closes the item it was made on. 0 = for good (a dated act, an
+    insolvency), N = N days, None = never (free-form contexts, and the bare horizon that pages
+    sent before #424). The item ids of the weekly brief and of recurring drafts name a COMPANY,
+    not an event, so closing them for good would also hide next month's news about it."""
+    ctx = str(context_id or "")
+    if ctx.startswith("weekly:"):
+        return 7
+    m = re.match(r"(?:traj|rec)-(\d+)d-", ctx)
+    if m:
+        return int(m.group(1))
+    return 0 if ctx.startswith("traj-") else None
+
+
+def is_closing(d: dict[str, Any], now: _dt.datetime | None = None) -> bool:
+    """Does this decision still close its item? A postponed one (adiado) never does."""
+    days = closing_days(d.get("context_id"))
+    if days is None or d.get("verdict") == "adiado":
+        return False
+    if days == 0 or not d.get("created_at"):
+        return True
+    try:
+        made = _dt.datetime.fromisoformat(str(d["created_at"]).replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    if made.tzinfo is None:
+        made = made.replace(tzinfo=_dt.timezone.utc)
+    return (now or _dt.datetime.now(_dt.timezone.utc)) < made + _dt.timedelta(days=days)
+
+
+def _claim(t: Any, tenant: str, item: dict[str, Any]) -> str | None:
+    """Take the (tenant, item) slot for a closing decision, atomically: two people of one client
+    deciding at once cannot both win. Returns the slot's pk, or raises :class:`AlreadyDecided`.
+    The slot holds no personal data, so an account deletion leaves it; one whose decision is gone
+    or has expired is taken over."""
+    ctx = str(item["context_id"])
+    pk = "DECLOCK#" + hashlib.sha256(f"{tenant}|{ctx}".encode()).hexdigest()[:32]
+    slot = {"pk": pk, "type": "decision_lock", "decision_id": item["decision_id"]}
+    for _ in range(3):
+        held = t.get_item(Key={"pk": pk}, ConsistentRead=True).get("Item")
+        if held:
+            prior = t.get_item(Key={"pk": f"DECISION#{held['decision_id']}"},
+                               ConsistentRead=True).get("Item")
+            if prior and is_closing(prior):
+                raise AlreadyDecided(prior)
+            cond = {"ConditionExpression": "decision_id = :d",
+                    "ExpressionAttributeValues": {":d": held["decision_id"]}}
+        else:
+            cond = {"ConditionExpression": "attribute_not_exists(pk)"}
+        try:
+            t.put_item(Item=slot, **cond)
+            return pk
+        except Exception as exc:
+            if "ConditionalCheckFailed" not in f"{type(exc).__name__} {exc}":
+                raise
+    raise AlreadyDecided({"context_id": ctx})
 
 
 def _table(table: Any | None = None):
@@ -82,7 +158,8 @@ def record_decision(
     ``source`` (ADR-018, DEC-5) stamps who set the label — a human/API decision is ``curated``.
     ``tenant`` is the deciding identity's tenant (a JWT caller may only touch its own tenant's
     decisions, #161); ``device`` = phone|tablet|desktop, so phone decisions are visible (#168).
-    Raises ValueError on a bad verdict / empty recommendation."""
+    Raises ValueError on a bad verdict / empty recommendation, and :class:`AlreadyDecided` when
+    the tenant already holds a decision that closes the same item (#424)."""
     verdict = (verdict or "").strip().lower()
     if verdict not in _VERDICTS:
         raise ValueError(f"verdict must be one of {sorted(_VERDICTS)}")
@@ -104,6 +181,7 @@ def record_decision(
         "actor": actor,
         "started_at": (started_at or "").strip() or None,
         "tenant": (tenant or "").strip() or None,
+        "dec_tenant": (tenant or "").strip() or None,   # #424: the TENANT_INDEX key
         "device": (device or "").strip() or None,
         "created_at": _er._now_iso(),
         "outcome": "pendente",
@@ -112,12 +190,27 @@ def record_decision(
         "references": [],
     }
     _stamp(item, _GOVERNED_FIELDS, source)  # DEC-5: birth-provenance on the reward-signal labels
-    _table(table).put_item(Item={k: v for k, v in item.items() if v is not None or k in
-                                 ("context_id", "action_ref", "evidence_id", "rationale",
-                                  "outcome_note", "outcome_at")})
+    t = _table(table)
+    if item["tenant"] and is_closing(item):
+        # The decision is written first and withdrawn if the slot is taken: a slot must never
+        # point at a decision that does not exist yet, or a second caller would take it over.
+        _put(t, item)
+        try:
+            _claim(t, item["tenant"], item)
+        except Exception:
+            t.delete_item(Key={"pk": item["pk"]})
+            raise
+    else:
+        _put(t, item)
     _er._log(f"DECISION#{did}", "record_decision", source,
              {"field": "verdict", "new": verdict, "before": None, "officer": item["officer"]})
     return item
+
+
+def _put(t: Any, item: dict[str, Any]) -> None:
+    t.put_item(Item={k: v for k, v in item.items() if v is not None or k in
+                     ("context_id", "action_ref", "evidence_id", "rationale",
+                      "outcome_note", "outcome_at")})
 
 
 def get_decision(decision_id: str, table: Any | None = None) -> dict[str, Any] | None:
@@ -257,19 +350,21 @@ _TDR_CONFIG_PK = "CONFIG#tdr_baseline"
 
 
 def set_tdr_baseline(hours: Any, *, actor: str, table: Any | None = None) -> dict[str, Any]:
-    """Record the per-tenant **TDR baseline** (ADR-021 §E, DEC-2): the executive's typical
-    *pre-Onça* decision latency in hours — a REAL number supplied by the tenant, never assumed.
+    """Record the **TDR baseline** of the OPERATOR board (ADR-021 §E, DEC-2): the typical
+    *pre-Onça* decision latency in hours — a REAL number, never assumed. A client's own baseline
+    lives on its tenant row (#424, ``tenant_config.set_tenant_tdr_baseline``).
     Stored as a singleton ``CONFIG#tdr_baseline`` item so it survives without a redeploy (the env
     ``ONCA_TDR_BASELINE_HOURS`` remains a fallback). Raises ValueError on a non-positive value."""
     try:
         h = float(hours)
     except (TypeError, ValueError):
         raise ValueError("hours must be a number")
-    if h <= 0:
+    if not 0 < h < 100_000:   # also refuses NaN and infinity
         raise ValueError("baseline hours must be > 0")
     item = {"pk": _TDR_CONFIG_PK, "type": "config", "config": "tdr_baseline",
             "baseline_hours": h, "actor": actor, "set_at": _er._now_iso()}
-    _table(table).put_item(Item=item)
+    # DynamoDB refuses a float: until #424 this write failed on the live table.
+    _table(table).put_item(Item={**item, "baseline_hours": Decimal(str(h))})
     return item
 
 
@@ -357,3 +452,28 @@ def list_decisions(
         out.append(d)
     out.sort(key=lambda d: str(d.get("created_at") or ""), reverse=True)
     return out
+
+
+def list_tenant_decisions(tenant: str, *, table_name: str | None = None,
+                          table: Any | None = None) -> list[dict[str, Any]]:
+    """#424: ONE tenant's decisions, newest first, from the sparse tenant index. The feed API may
+    query that index and nothing else in the registry table, so the tenant key is the only way in."""
+    tenant = str(tenant or "").strip()
+    if not tenant:
+        return []
+    if table is None:
+        import boto3
+
+        table = boto3.resource("dynamodb").Table(table_name or os.environ["ONCA_DECISIONS_TABLE"])
+    from boto3.dynamodb.conditions import Key
+
+    out: list[dict[str, Any]] = []
+    kw: dict[str, Any] = {"IndexName": TENANT_INDEX, "ScanIndexForward": False,
+                          "KeyConditionExpression": Key("dec_tenant").eq(tenant)}
+    while True:
+        page = table.query(**kw)
+        # belt and braces: a row that names another tenant never leaves this function
+        out += [d for d in page.get("Items", []) if d.get("tenant") == tenant]
+        if not page.get("LastEvaluatedKey"):
+            return out
+        kw["ExclusiveStartKey"] = page["LastEvaluatedKey"]
