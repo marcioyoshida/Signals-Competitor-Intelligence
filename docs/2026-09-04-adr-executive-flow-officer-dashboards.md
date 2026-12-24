@@ -5,6 +5,8 @@
   officer metadata filter returns the right doc). Owner-requested ("the dashboards are running thin — make
   them sectorial, with CSO/CPO/CRO/CCO collecting decisions and inference into the KB; the
   reference should be CORS-forwarded to collect metrics").
+- **Amended 2026-12-24 by [ADR 033](2026-12-24-adr033-two-paths-one-product.md):** weekly return is a
+  goal for *individual* accounts (#422). For companies §E stands, and return never enters the ETS.
 - **Extends** [ADR 020](2026-09-04-adr-write-agent-api-officers.md) — the write-capable Agent
   API (`/api/act`) + the four specialist officer agents, **Phases 1–3 already SHIPPED + LIVE**
   (typed catalog, elevated authz, idempotency, journaled to `OncaCurationLog`,

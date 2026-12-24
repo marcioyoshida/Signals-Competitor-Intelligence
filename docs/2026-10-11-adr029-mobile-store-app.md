@@ -38,6 +38,9 @@
 
   Prior status: **Proposed** — 2026-10-11. Spike #254: **go** for the WebView (2026-10-20, see *Spike result*). Owner-requested: *"Fill the ADR for mobile, raise the stories
   for it. Apple auth and so."*
+- **Amended 2026-12-24 by [ADR 033](2026-12-24-adr033-two-paths-one-product.md):** in decision 7, the
+  demand gate for public store release is now evidence that invited people return weekly (#422), or a
+  customer's written requirement. The Apple organization account (#253) is still required.
 - Builds on epic **#172** (Onça on the phone, PWA-first): M0 + M1 shipped (#161–#170), and the
   real-device pass is #200. The store app was a single gated story, **#171**.
 - Revisits **#171's Capacitor choice**. Precedent is fleet **ADR 0023** (Bluefin,
