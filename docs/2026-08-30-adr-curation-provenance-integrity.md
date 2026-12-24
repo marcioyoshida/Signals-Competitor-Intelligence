@@ -128,5 +128,9 @@ were published under the wrong fund.
 
 - **Write:** neither discovery nor any automated source can add a one-word, non-ticker alias to a fund.
 - **Match:** an unvetted fund needs its ticker or a multi-word name. When a filing names its issuer
-  by CNPJ, that fund is bound first and no other fund can claim the filing by name.
+  by CNPJ, that fund is bound first and no other fund can claim the filing by name, even when the
+  issuer is not in the registry (funds also carry the legal name of the manager they share).
 - **Clean-up:** `scripts/fund_alias_cleanup.py` (dry run by default, backup and journal on `--apply`).
+- **Published cards:** stories, silence and history cards are rebuilt from 90 days of stored cards,
+  so the correction covered 90 days, not the 14-day feed window. The cards are kept under
+  `ops/backup/issue-416-2026-12-24/` in the digests bucket.

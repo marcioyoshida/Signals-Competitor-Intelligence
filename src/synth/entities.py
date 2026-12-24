@@ -704,7 +704,9 @@ def resolve_entities(item: dict[str, Any]) -> list[str]:
             # An unvetted fund needs its ticker or a multi-word name.
             if not trusted and kinds == {"ambiguous"}:
                 continue
-            if issuer and entity_id != issuer and "strong" not in kinds:
+            # Nor may it claim another issuer's offer because it carries the name of the manager
+            # both share (OPEA GESTORA DE RECURSOS), even when that issuer is not in the registry.
+            if item.get("issuer_cnpj") and entity_id != issuer and "strong" not in kinds:
                 continue
         resolve = ("strong" in kinds or "distinct" in kinds) or not (free_text or (reg_act and not trusted))
         if not resolve:

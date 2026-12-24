@@ -47,6 +47,13 @@ def test_the_issuer_cnpj_names_the_fund_and_shuts_out_the_others(reg):
     assert got == ["dono"]
 
 
+def test_an_unknown_issuer_is_not_given_to_a_fund_of_the_same_manager(reg):
+    it = {**_offer("Oferta: OMEGA AGRO FIAGRO", "99999999000100"), "manager": "FUNDO ALFA PRIME LTDA",
+          "summary": "gestor FUNDO ALFA PRIME LTDA"}
+    assert E.resolve_entities(it) == []
+    assert E.resolve_entities({k: v for k, v in it.items() if k != "issuer_cnpj"}) == ["fundo-1"]
+
+
 def test_without_a_cnpj_the_full_name_still_matches(reg):
     assert E.resolve_entities(_offer("Oferta: FUNDO ALFA PRIME LTDA")) == ["fundo-1"]
 
