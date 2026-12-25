@@ -152,8 +152,11 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         if not result:
             continue
         if briefs:
-            card_brief.attach(result, cand.get("sources") or [], meta=meta.get(result.get("entity")),
-                              ask=_brief_ask if use_llm else None)
+            try:
+                card_brief.attach(result, cand.get("sources") or [], meta=meta.get(result.get("entity")),
+                                  ask=_brief_ask if use_llm else None)
+            except Exception as exc:  # the card itself must still be written
+                print(f"Warning: brief skipped on {result.get('id')}: {exc}")
         key = digest_io.write_narrative(result)
         if key:
             keys.append(key)

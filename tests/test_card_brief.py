@@ -185,3 +185,9 @@ def test_a_fund_card_speaks_to_whoever_runs_similar_funds():
     b = B.build([news("ABCD11 tem inquilino inadimplente")], today=TODAY, label="ABCD11", vehicle=True)
     assert "inadimplência" in b["score_line"] and b["why"] and b["consider"]
     assert B.build([news("ABCD11 tem inquilino inadimplente")], today=TODAY, label="Banco Alfa")["why"] is None
+
+
+def test_a_filing_without_a_title_does_not_break_a_fund_card():
+    f = {"id": "x1", "_lens": "fatos", "company": "ABCD11 FII", "doc_type": "Fato Relevante", "subject": "Assembleia Geral",
+         "date": TODAY, "is_new": True}
+    assert B.build([f], today=TODAY, label="ABCD11", vehicle=True)["what"]

@@ -398,10 +398,10 @@ def pick(sources: list[dict[str, Any]], *, today: str, vehicle: bool = False, la
         if f:
             if f["lens"] in ("news", "fatos", "sec") and _age(f["date"], today) > STALE_DAYS:
                 f["weight"] = round(f["weight"] * 0.5, 3)
-            if f["lens"] == "news" and label and not any(re.search(rf"\b{n}\b", fold(f["title"])) for n in _names(label)):
+            if f["lens"] == "news" and label and not any(re.search(rf"\b{n}\b", fold(f.get("title"))) for n in _names(label)):
                 f["weight"] = round(f["weight"] * 0.6, 3)      # the headline does not name the company
             if vehicle and f["lens"] in ("news", "fatos") and not f.get("why"):
-                hit = next((x for x in _FUND_NEWS if x[0].search(fold(f["title"] or f["text"]))), None)
+                hit = next((x for x in _FUND_NEWS if x[0].search(fold(f.get("title") or f["text"]))), None)
                 if hit and any(re.search(rf"\b{n}\b", fold(f["text"])) for n in _names(label)):
                     f.update(event="fund_news", label=hit[1], weight=hit[2], why=hit[3], question=hit[4])
             if regulatory and f["event"] not in ("act", "rule", "debate", "enforcement"):
