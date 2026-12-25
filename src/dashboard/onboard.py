@@ -15,7 +15,8 @@ an unexpected failure raises.
 
 What each action may touch:
 
-``put``     creates or re-puts a tenant THIS module created, through ``tenant_config.put_tenant_config``
+``put``     A trial (cohort ``pilot``, or any ``expires_on``) carries exactly ONE module.
+            creates or re-puts a tenant THIS module created, through ``tenant_config.put_tenant_config``
             (every existing guard applies). The row carries ``onboard = {cohort, expires_on, by, at,
             request_id}``, written in the same put. Refused for a billing-managed tenant, one with
             any ``subs`` entry, and an existing row without the stamp (a hand-provisioned or
@@ -61,6 +62,9 @@ from src.dashboard.upgrade import EVENT_PK, TENANT_REF_RE
 FUNCTION = "onca-onboard"
 ACTIONS = ("put", "link", "get", "expire", "remove")
 COHORTS = ("friends-family", "pilot", "design-partner")
+#: Owner 2026-12-25: a trial offer is scoped to ONE industry. A pilot is a trial; so is any
+#: put with an end date, whatever its cohort. A paid plan or a comp with no end is unaffected.
+TRIAL_COHORTS = ("pilot",)
 LOGINS = ("password", "google")
 EXPIRE_MODES = ("disable", "delete")
 MARK = "onboard#"
@@ -289,6 +293,9 @@ def _parse(event: Any, log: dict[str, Any]) -> dict[str, Any]:
             raise Rejected("modules is required for put: a non-empty list of module slugs")
         req["tier"] = tier
         req["modules"] = sorted({m.strip().lower() for m in modules})
+        if (cohort in TRIAL_COHORTS or expires_on) and len(req["modules"]) != 1:
+            raise Rejected("a trial is one sector: a pilot, or any account with an end date, takes "
+                           f"exactly one module (got {len(req['modules'])})", stage="trial")
     return req
 
 

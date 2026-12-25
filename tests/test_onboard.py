@@ -167,7 +167,7 @@ class _World:
 
     def put(self, **kw):
         kw.setdefault("tier", "saas")
-        kw.setdefault("modules", ["banking", "insurance"])
+        kw.setdefault("modules", ["banking"])
         return self.call("put", **kw)
 
     def snapshot(self):
@@ -193,25 +193,25 @@ def _purchase(w, tenant="pilot-acme", module="acquiring", tier="saas_mid", evt="
 # ---- put --------------------------------------------------------------------------------------
 def test_put_creates_a_stamped_operator_tenant_and_answers_in_the_contract_shape(w, monkeypatch):
     monkeypatch.setattr(onboard, "_now", lambda: "2026-11-10T12:00:00+00:00")
-    r = w.put(expires_on="2027-01-09", modules=["Insurance", " banking "])
+    r = w.put(expires_on="2027-01-09", modules=[" Banking "])
     assert r == {"ok": True, "request_id": "req-1", "tenant_id": "pilot-acme", "tier": "saas",
-                 "modules": ["banking", "insurance"], "user": "none", "login": None,
+                 "modules": ["banking"], "user": "none", "login": None,
                  "onboard": {"cohort": "pilot", "expires_on": "2027-01-09"}, "changed": True}
     assert w.tenants.items["pilot-acme"] == {
         "tenant_id": "pilot-acme", "tier": "saas", "plane": "saas",
-        "modules": ["banking", "insurance"],
+        "modules": ["banking"],
         "onboard": {"cohort": "pilot", "expires_on": "2027-01-09", "by": "fleet-monitor",
                     "at": "2026-11-10T12:00:00+00:00", "request_id": "req-1"}}
     assert w.tenants.writes == 1   # the stamp is in the SAME put as the row, never a second write
     # a comp is not a trial: an operator tenant, unchanged by billing
     cfg = tc.get_tenant_config("pilot-acme", table=w.tenants)
-    assert cfg["billing"] is None and cfg["modules"] == ["banking", "insurance"]
+    assert cfg["billing"] is None and cfg["modules"] == ["banking"]
 
 
 def test_put_entry_tier_with_a_non_entry_module_returns_the_existing_guards_message(w):
     with pytest.raises(ValueError) as guard:
-        tc.put_tenant_config("pilot-acme", "entry", ["crypto", "banking"], table=_Table("tenant_id"))
-    r = w.put(tier="entry", modules=["crypto", "banking"], email="ana@acme.example", login="password")
+        tc.put_tenant_config("pilot-acme", "entry", ["banking"], table=_Table("tenant_id"))
+    r = w.put(tier="entry", modules=["banking"], email="ana@acme.example", login="password")
     assert r == {"ok": False, "request_id": "req-1", "error": f"REJECTED: {guard.value}"}
     assert "may only license entry-tier industries" in r["error"]
     assert not w.tenants.items and not w.fed.items and not w.cognito.users and w.writes() == 0
@@ -224,7 +224,7 @@ def test_put_passes_every_other_put_tenant_config_guard_through(w):
 
 
 def test_put_rejects_an_unknown_module_on_a_tier_without_an_allow_list(w):
-    r = w.put(modules=["banking", "bankng"])
+    r = w.put(modules=["bankng"])
     assert r["ok"] is False and "unknown module(s) ['bankng']" in r["error"]
     assert w.writes() == 0
 
@@ -256,7 +256,7 @@ def test_put_never_adopts_a_tenant_it_did_not_create(w):
     removable. It is refused, and stays as it was."""
     tc.put_tenant_config("acquiring", "saas", ["acquiring"], table=w.tenants)
     before = w.snapshot()
-    r = w.put(tenant_id="acquiring", modules=["acquiring", "banking"])
+    r = w.put(tenant_id="acquiring", modules=["acquiring"])
     assert r["ok"] is False and "not created by onboarding" in r["error"]
     assert w.snapshot() == before
 
@@ -403,7 +403,7 @@ def test_link_adds_a_second_email_and_a_google_login_without_changing_the_row(w)
     r = w.call("link", email="bruno@acme.example", login="password", cohort="friends-family",
                expires_on="2027-01-09", tier="sovereign", modules=["crypto"])   # tier/modules ignored
     assert r["ok"] and r["user"] == "created" and r["tier"] == "saas"
-    assert r["modules"] == ["banking", "insurance"]
+    assert r["modules"] == ["banking"]
     assert r["onboard"] == {"cohort": "pilot", "expires_on": None}   # the tenant's own stamp
     assert r["login"] == {"type": "password", "cohort": "friends-family", "expires_on": "2027-01-09",
                           "invite": "suppressed", "tracked": True}
@@ -553,7 +553,7 @@ def test_expire_disables_by_default_and_lapses_the_comp_modules(w, monkeypatch):
     assert r["onboard"] == {"cohort": "pilot", "expires_on": "2026-12-01",
                             "expired_at": "2026-11-10T12:00:00+00:00"}
     row = w.tenants.items["pilot-acme"]
-    assert row["modules"] == [] and row["onboard"]["expired_modules"] == ["banking", "insurance"]
+    assert row["modules"] == [] and row["onboard"]["expired_modules"] == ["banking"]
     assert tc.get_tenant_config("pilot-acme", table=w.tenants)["modules"] == []   # fails closed
     assert w.cognito.users["ana@acme.example"]["Enabled"] is False                # not deleted
     assert "carla@acme.example" not in w.fed.items   # a mapping has no disabled state
@@ -566,7 +566,7 @@ def test_a_put_after_expire_restores_the_comp_and_wakes_the_login(w):
     w.put(email="ana@acme.example", login="password")
     w.call("expire")
     r = w.put(email="ana@acme.example", login="password", expires_on="2027-06-01")
-    assert r["changed"] is True and r["modules"] == ["banking", "insurance"] and r["user"] == "updated"
+    assert r["changed"] is True and r["modules"] == ["banking"] and r["user"] == "updated"
     assert "expired_at" not in w.tenants.items["pilot-acme"]["onboard"]
     assert w.cognito.users["ana@acme.example"]["Enabled"] is True
     assert "admin_enable_user" in w.cognito.names()
@@ -597,7 +597,7 @@ def test_stamped_tenant_then_a_storefront_purchase_then_expire_keeps_the_purchas
     assert _purchase(w, tier="saas_combo", combo="pagamentos", module="", evt="evt_2")["ok"]
     assert tc.is_onboarded(w.tenants.items["pilot-acme"])   # the purchase kept the stamp
     cfg = tc.get_tenant_config("pilot-acme", table=w.tenants)
-    assert cfg["modules"] == ["acquiring", "banking", "fintech", "insurance"]
+    assert cfg["modules"] == ["acquiring", "banking", "fintech"]
     subs = copy.deepcopy(w.tenants.items["pilot-acme"]["subs"])
 
     # a paying tenant is never rewritten or deleted from the panel
@@ -664,7 +664,7 @@ def test_get_returns_the_entitlement_the_stamp_and_login_counts_without_writing(
     before = w.writes()
     r = w.call("get", cohort=..., actor=...)
     assert r == {"ok": True, "request_id": "req-1", "tenant_id": "pilot-acme", "tier": "saas",
-                 "modules": ["banking", "insurance"], "user": "none", "plane": "saas",
+                 "modules": ["banking"], "user": "none", "plane": "saas",
                  "onboard": {"cohort": "pilot", "expires_on": "2027-01-09"}, "onboarded": True,
                  "billing_managed": False, "has_subs": False, "logins": {"password": 1, "google": 0}}
     assert w.writes() == before
@@ -792,7 +792,7 @@ def test_the_cli_and_the_lambda_write_the_same_row_for_the_same_input(w, monkeyp
                      "carla@acme.example"]) == 0
     monkeypatch.undo()
 
-    w.put(modules=["insurance", "banking"], email="ana@acme.example", login="password", send_invite=True)
+    w.put(cohort="design-partner", modules=["insurance", "banking"], email="ana@acme.example", login="password", send_invite=True)
     w.call("link", email="carla@acme.example", login="google")
 
     lam = copy.deepcopy(w.tenants.items["pilot-acme"])
@@ -807,3 +807,20 @@ def test_the_cli_and_the_lambda_write_the_same_row_for_the_same_input(w, monkeyp
     lam_map = copy.deepcopy(w.fed.items["carla@acme.example"])
     lam_map.pop("onboard")
     assert lam_map == cli_fed.items["carla@acme.example"]
+
+
+# ---- owner 2026-12-25: a trial offer is one industry ---------------------------------------
+@pytest.mark.parametrize("kw", [{}, {"expires_on": "2027-01-09"},
+                                {"cohort": "design-partner", "expires_on": "2027-01-09"},
+                                {"cohort": "friends-family", "expires_on": "2027-01-09"}])
+def test_a_trial_with_more_than_one_sector_is_refused_and_writes_nothing(w, kw):
+    before = w.snapshot()
+    r = w.put(modules=["banking", "insurance"], **kw)
+    assert r["ok"] is False and "a trial is one sector" in r["error"]
+    assert w.snapshot() == before
+
+
+def test_a_trial_with_one_sector_and_a_comp_without_an_end_date_go_through(w):
+    assert w.put(modules=["banking"], expires_on="2027-01-09")["ok"]
+    r = w.put(tenant_id="dp-acme", cohort="design-partner", modules=["banking", "insurance"])
+    assert r["ok"] and r["modules"] == ["banking", "insurance"]
