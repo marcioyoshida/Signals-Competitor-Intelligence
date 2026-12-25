@@ -2728,7 +2728,7 @@ def set_ambiguous_tokens(entity_id: str, tokens: Iterable[str],
 
 def clear_cache() -> None:
     global _ALIAS_MAP_CACHE, _TRUST_MAP_CACHE, _AMBIG_TOKENS_CACHE, _ROLE_MAP_CACHE
-    global _CNPJ_ROOT_CACHE, _CANON_CACHE, _VEHICLE_CACHE
+    global _CNPJ_ROOT_CACHE, _CANON_CACHE, _VEHICLE_CACHE, _SUBENTITY_CACHE
     _ALIAS_MAP_CACHE = None
     _TRUST_MAP_CACHE = None
     _AMBIG_TOKENS_CACHE = None
@@ -2736,6 +2736,7 @@ def clear_cache() -> None:
     _CNPJ_ROOT_CACHE = None
     _CANON_CACHE = None
     _VEHICLE_CACHE = None
+    _SUBENTITY_CACHE = None
 
 
 # --- Curation CRUD (operator API surface) --------------------------------------

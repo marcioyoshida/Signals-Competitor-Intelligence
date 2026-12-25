@@ -196,6 +196,69 @@ def _vehicle_ids() -> frozenset[str]:
     return frozenset()
 
 
+# #430: sources whose records are one issuer's own filing, keyed by that issuer's CNPJ in `cnpj`.
+_ISSUER_FILING_SOURCES: frozenset[str] = frozenset({"CVM-FATORELEVANTE"})
+
+
+def _cnpj_roots_by_entity() -> dict[str, frozenset[str]]:
+    """{surviving entity id: its uncontested CNPJ roots} (#430); empty without a registry."""
+    if not os.environ.get("ONCA_ENTITIES_TABLE"):
+        return {}
+    try:
+        from src.synth import entity_registry
+
+        roots = entity_registry.load_cnpj_root_map()
+        canon = entity_registry.load_canonical_map()
+    except Exception as exc:  # pragma: no cover - graceful fallback
+        print(f"Warning: cnpj root map unavailable: {exc}")
+        return {}
+    key = (id(roots), len(roots), id(canon))
+    if _ROOTS_BY_ENTITY[0] != key:
+        out: dict[str, set[str]] = {}
+        for root, eid in roots.items():
+            out.setdefault(canon.get(eid, eid), set()).add(root)
+        _ROOTS_BY_ENTITY[:] = [key, {e: frozenset(r) for e, r in out.items()}]
+    return _ROOTS_BY_ENTITY[1]
+
+
+_ROOTS_BY_ENTITY: list[Any] = [None, {}]
+
+
+def _group_parents(entity_id: str) -> list[str]:
+    """The registry parents above an entity, nearest first (ADR 017); empty without a registry."""
+    if not os.environ.get("ONCA_ENTITIES_TABLE"):
+        return []
+    try:
+        from src.synth import entity_registry
+
+        up = {c: p for p, kids in entity_registry.load_subentities().items() for c, _ in kids}
+    except Exception as exc:  # pragma: no cover - graceful fallback
+        print(f"Warning: corporate group map unavailable: {exc}")
+        return []
+    out: list[str] = []
+    cur = entity_id
+    while len(out) < 4:
+        cur = up.get(cur) or up.get(next(iter(canonical_ids([cur])), cur))
+        if not cur or cur in out or cur == entity_id:
+            break
+        out.append(cur)
+    return out
+
+
+def _filing_issuer(item: dict[str, Any]) -> tuple[str | None, str | None]:
+    """(entity that holds the filer's CNPJ, the filer's CNPJ root) for an issuer's own filing.
+
+    #430: a CVM material fact names its issuer and carries the issuer's CNPJ. A legal name holding
+    a sector word ("... Seguros S.A.") matched an unrelated brand that uses the word; the CNPJ says
+    who filed. (None, None) for every other kind of record."""
+    if str(item.get("source") or "").upper() not in _ISSUER_FILING_SOURCES:
+        return None, None
+    root = "".join(c for c in str(item.get("cnpj") or "") if c.isdigit())[:8]
+    if len(root) != 8:
+        return None, None
+    return resolve_by_cnpj(root), root
+
+
 def _attribution_role_map() -> dict[str, str]:
     """{entity_id: attribution_role} — the registry when configured, else the
     curated seed (so operator/data_provider/regulator entities are subject-bound
@@ -811,6 +874,14 @@ def resolve_entities(item: dict[str, Any]) -> list[str]:
     """
     from src.synth import resolver
 
+    # #430: a filing whose CNPJ belongs to a registry company is that company's (and its group
+    # parent's), before (and instead of) any name matching. Works in remote mode too: a CNPJ is a known id.
+    filer, filer_root = _filing_issuer(item)
+    if filer:
+        # a subsidiary's own filing also counts for the group it belongs to
+        return canonical_ids([filer, *_group_parents(filer)])
+    filer_roots = _cnpj_roots_by_entity() if filer_root else {}
+
     if resolver.guard_free_text_resolution_unavailable():
         print(
             "Warning: free-text entity resolution (resolve_entities) has no "
@@ -860,6 +931,12 @@ def resolve_entities(item: dict[str, Any]) -> list[str]:
         )
         if not kinds:
             continue
+        # #430: the filer's CNPJ is unknown, so its name may match, but never a company that is
+        # registered under a different CNPJ.
+        if filer_root:
+            own = filer_roots.get(canonical_ids([entity_id])[0]) if filer_roots else None
+            if own and filer_root not in own:
+                continue
         # #431: a name shared with something else needs a second clue in the press. Only the bare
         # name is in question: "Neon Pagamentos", "StoneCo" or a ticker still say who it is.
         brand = _SHARED_BRANDS.get(entity_id) if news else None
