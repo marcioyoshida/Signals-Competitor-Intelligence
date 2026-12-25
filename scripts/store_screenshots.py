@@ -6,6 +6,9 @@ feed is the **store reviewer tenant's real scoped feed** (`app-store-review`, #3
 from the live feed Lambda with that tenant's JWT claims: public-source intelligence, no client
 data, no decisions, no watchlists. Every other /api call answers empty. No password involved.
 
+No picture names a company (#432): `neutral` leaves out what would, and the run stops if a company
+name is still visible on a screen. Look at the pictures before committing them all the same.
+
   .venv/bin/python -I scripts/store_screenshots.py [--out mobile/apps/onca/store/screenshots]
 
 Sizes: iPhone 6.9" (1320x2868) and 6.5" (1284x2778), Android phone (1080x2160, Play max 2:1).
@@ -17,6 +20,8 @@ import base64
 import gzip
 import http.server
 import json
+import os
+import re
 import threading
 import time
 from pathlib import Path
@@ -56,6 +61,65 @@ def reviewer_feed() -> dict:
     return feed
 
 
+#: #432: what a company card may show in a store picture. Ordinary news only, below the alert band.
+NEUTRAL_EVENTS = frozenset({"product", "expansion", "investment", "antitrust", "capital"})
+ALERT_BAND = 0.65
+#: feed sections that list institutions under a problem (or a judgement about them)
+SENSITIVE = ("distress", "enforcement", "sanctions", "reputation", "bcb_supervision", "silence", "integrity",
+             "swot", "tows", "porter", "pestle", "ansoff", "bcg", "four_corners", "seven_s", "swot_proposals")
+
+
+def neutral_card(c: dict) -> bool:
+    """An official act that names no company, or a company's ordinary news below the alert band."""
+    if not c.get("entity"):
+        return str(c.get("kind") or "").startswith("regulatory") and (c.get("brief") or {}).get("why") is not None
+    return (c.get("threat_factors") or {}).get("event") in NEUTRAL_EVENTS and (c.get("threat_score") or 0) < ALERT_BAND
+
+
+def neutral(feed: dict) -> dict:
+    """The same real feed without anything that would put a named company's trouble in a store picture.
+    Nothing is rewritten: cards and sections are only left out."""
+    out = {**feed, "feed": [c for c in feed.get("feed") or [] if neutral_card(c)]}
+    for k in SENSITIVE:
+        if k in out:
+            out[k] = type(out[k])() if isinstance(out[k], (list, dict)) else None
+    if out.get("executive"):      # the executive flow names companies in its titles: only sector-wide events stay
+        ex = out["executive"]
+        out["executive"] = {**ex, "silence": [],
+                            "flow": [i for i in ex.get("flow") or [] if i.get("trigger") == "evento_setorial"]}
+    if out.get("product_radar"):  # complaint spikes per app
+        out["product_radar"] = {**out["product_radar"], "events": [], "alerts": []}
+    return out
+
+
+def company_names(feed: dict) -> set[str]:
+    """Every company label the feed knows (taken BEFORE `neutral`, so a leak from any section is caught)."""
+    rows = [e.get("label") for e in feed.get("entities") or []]
+    rows += [(v or {}).get("label") for v in (feed.get("entity_attrs") or {}).values()]
+    rows += [c.get("entity_label") for c in feed.get("feed") or [] if c.get("entity")]
+    return {n.strip() for n in rows if n and len(n.strip()) > 1}
+
+
+#: the page's own words that are also a company label ("Novo" is a bank)
+APP_PHRASES = ("Novo desde a sua última visita",)
+
+
+def named(text: str, names: set[str]) -> list[str]:
+    """The company names visible in a picture's text, as whole words and as written."""
+    for own in APP_PHRASES:
+        text = text.replace(own, "")
+    return sorted(n for n in names if re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text))
+
+
+#: the text actually inside the picture: visible elements whose box crosses the viewport
+VISIBLE_TEXT = """() => { const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) { const t = n.textContent.trim(); if (!t) continue;
+    const e = n.parentElement; if (!e.checkVisibility({visibilityProperty: true})) continue;
+    const r = document.createRange(); r.selectNodeContents(n);
+    if ([...r.getClientRects()].some(b => b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth)) out.push(t); }
+  return out.join('\\n'); }"""
+
+
 def _token() -> str:
     seg = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip("=")  # noqa: E731
     return ".".join([seg({"alg": "none"}), seg({"sub": "store-screens", "email": "revisor@onssa.org", "custom:tenant": TENANT,
@@ -80,17 +144,25 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default=str(ROOT / "mobile" / "apps" / "onca" / "store" / "screenshots"))
     a = ap.parse_args(argv)
     out = Path(a.out)
-    feed = json.dumps(reviewer_feed(), ensure_ascii=False)
+    raw = reviewer_feed()
+    names, data = company_names(raw), neutral(raw)
+    acts = [c for c in data["feed"] if not c.get("entity") and c.get("hoje")]
+    if len(acts) < 2:
+        raise SystemExit("fewer than two official acts in the feed: wait for a better day (#432)")
+    lead = max(acts, key=lambda c: (c["threat_score"], c["date"]))
+    since = min(sorted((c["date"] for c in acts), reverse=True)[:4]) + "T00:00:00Z"   # the reader was last here before these acts
+    feed = json.dumps(data, ensure_ascii=False)
     init = (f"window.__ONCA_APP__ = {{redirectUri: 'onca://auth', platform: 'ios', bridge: 4, version: '1.0.0', build: 1}};"
             "window.ReactNativeWebView = {postMessage: function () {}};"
             f"try {{ sessionStorage.setItem('onca_id_token', {json.dumps(_token())});"
-            " sessionStorage.setItem('onca_app_started', '1'); } catch (e) {}")
+            " sessionStorage.setItem('onca_app_started', '1');"
+            f" for (const o of ['cso','cro','risk','cco','cpo']) sessionStorage.setItem('onca_hoje_base_' + o, '{since}'); }} catch (e) {{}}")
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     made: list[str] = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = pw.chromium.launch(executable_path=os.environ.get("ONCA_CHROME") or None)
         for name, (w, h, scale) in DEVICES.items():
             d = out / name
             d.mkdir(parents=True, exist_ok=True)
@@ -106,27 +178,24 @@ def main(argv: list[str] | None = None) -> int:
                         return route.fulfill(status=200, content_type="application/json", body=feed)
                     return route.fulfill(status=200, content_type="application/json", body="{}")
                 page.route("**/api/**", api)
-                shots = [("01-hoje", base + "/exec#hoje", None),
-                         ("02-painel", base + "/exec#painel", None),
-                         ("03-cartao", base + "/exec#painel", "card"),
-                         ("04-oficial", base + "/exec#painel", "officer")]
-                for label, url, action in shots:
+                # Regulatório leads (ADR 033 launch position): official acts, no company in the first picture
+                shots = [("01-hoje", base + "/exec#regulatorio/hoje"),
+                         ("02-painel", base + "/exec#regulatorio/painel"),
+                         ("03-cartao", base + "/exec#regulatorio/hoje"),
+                         ("04-estrategia", base + "/exec#estrategia/painel")]
+                for label, url in shots:
                     page.goto("about:blank")
                     page.goto(url)
                     page.wait_for_load_state("networkidle")
                     page.wait_for_timeout(900)
-                    if action == "card":
-                        rows = page.locator("#board [data-id], #board .row, #board article, #recs [data-id]")
-                        if rows.count():
-                            rows.first.click()
-                            page.wait_for_timeout(700)
-                    if action == "officer":
-                        # ADR 032: tap Regulatório by name (the tab order changed; Risco names
-                        # institutions in liquidation, a poor store first impression)
-                        tab = page.locator('#officerTabs a[data-officer="cro"]')
-                        if tab.count():
-                            tab.first.click()
-                            page.wait_for_timeout(700)
+                    if label == "03-cartao":
+                        page.locator(f'#board [data-id="{lead["id"]}"]').first.click()
+                        page.wait_for_timeout(900)
+                    seen = page.evaluate(VISIBLE_TEXT)
+                    if len(seen) < 200:
+                        raise SystemExit(f"{name}/{label}: the screen is almost empty")
+                    if named(seen, names):
+                        raise SystemExit(f"{name}/{label} names {named(seen, names)}: no company in a store picture (#432)")
                     f = d / f"{label}.png"
                     page.screenshot(path=str(f))
                     made.append(str(f))
