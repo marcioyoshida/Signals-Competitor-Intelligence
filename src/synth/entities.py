@@ -410,6 +410,9 @@ _LOB_CUES: dict[str, "re.Pattern[str]"] = {
 }
 
 
+_FUND_FILING_IDS = ("cvm-oferta:", "cvm-inf:", "cvm:fund:", "cvm:fiagro:")
+
+
 def _subentity_map() -> dict[str, list[tuple[str, frozenset[str]]]]:
     """{parent_id: [(child_id, industries)]} — the registry when configured, else {}
     (the built-in seed carries no sub-entities)."""
@@ -426,7 +429,9 @@ def line_of_business_cross_refs(item: dict[str, Any], found: list[str]) -> list[
     """Sub-entities to attach when a resolved parent's news is about a specific lower-tier
     line. Attaches only an UNAMBIGUOUS line (exactly one child in the cued industry)."""
     submap = _subentity_map()
-    if not submap:
+    # #428: a fund filing is about the fund. "MEZZUS RECEBÍVEIS DE CONSÓRCIO", administered by
+    # Itaú, says nothing about Itaú Consórcio.
+    if not submap or str(item.get("id") or "").startswith(_FUND_FILING_IDS):
         return []
     blob = " " + signal_blob(item) + " "
     out: list[str] = []

@@ -53,7 +53,8 @@ def test_a_sub_entity_put_never_takes_the_parents_key():
                   source="curated", table=t)
     assert er.resolve_by_alias("SAFRA", table=t) == "safra"
     assert er.resolve_by_alias("SAFRA DTVM", table=t) == "safra-corretora"     # its own name still indexes
-    assert "SAFRA" in er.get_entity("safra-corretora", table=t)["aliases"]
+    # #428: nor does it keep that name for itself; it gets its own instead
+    assert er.get_entity("safra-corretora", table=t)["aliases"] == ["SAFRA CORRETORA", "SAFRA DTVM"]
 
 
 def test_cnpj_is_a_fallback_after_the_name():

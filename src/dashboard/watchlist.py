@@ -6,6 +6,8 @@ to the entitlement and is applied at read time to that tenant's own scoped feed:
 * **Ranking:** watched entities come first in ``entities``. Each feed card gets a ``rank_score``
   (``threat_score`` × lens weight × watchlist boost) and the feed is ordered by it. The displayed
   ``threat_score`` is unchanged: the weights are the tenant's priorities, not a re-score of the evidence.
+* **Group events (#428):** a card about the parent of a watched subsidiary gets
+  ``group_event_for`` (the subsidiary's label), so the app can say "evento do grupo".
 * **Alerts:** an alert-class card about a watched entity is a push event of its own (``watch``),
   and the weekly email gets a "Seus concorrentes" section.
 
@@ -150,10 +152,18 @@ def apply_to_feed(scoped: dict[str, Any], cfg: dict[str, Any] | None) -> dict[st
     # stable: watched first (in the tenant's own order), the rest as built
     scoped["entities"] = sorted(ents, key=lambda r: order.get(r.get("entity"), len(order)))
     cards = scoped.get("feed") or []
+    label = {r.get("entity"): r.get("label") for r in ents}
+    label.update({e: a.get("label") for e, a in (scoped.get("entity_attrs") or {}).items()
+                  if not label.get(e) and (a or {}).get("label")})
+    # #428: a card about the parent is not about the watched subsidiary. It is marked as a group
+    # event, without the watchlist's rank boost or alert.
+    kids = {p: [k for k in ks if k in ws] for p, ks in (scoped.get("groups") or {}).items()}
     for c in cards:
         c["rank_score"] = rank_score(c, ws, weights)
         if ws and card_entities(c) & ws:
             c["watched"] = True
+        elif kids.get(c.get("entity")):
+            c["group_event_for"] = [label.get(k) or k for k in kids[c["entity"]]]
     scoped["feed"] = sorted(cards, key=lambda c: -c["rank_score"])
     return scoped
 

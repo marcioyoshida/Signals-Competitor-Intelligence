@@ -299,6 +299,15 @@ def put_entity(
         if foreign and _is_vehicle({"industries": list(industries or ())}):
             raw = [a for a in raw if normalize_alias(a) not in foreign]
             norm = [na for na in norm if na not in foreign]
+    if parent:  # #428: a subsidiary answers to its own name, never to its parent's bare one
+        child = {"entity_id": entity_id, "display_name": display_name, "parent": parent}
+        borrowed = parent_brands(child, *_parent_rows(child, t), forms=raw)
+        if borrowed:
+            raw = [a for a in raw if a not in borrowed]
+            if normalize_alias(display_name) not in {normalize_alias(a) for a in raw}:
+                raw.append(display_name)
+            gone = {normalize_alias(a) for a in borrowed}
+            norm = sorted((set(norm) - gone) | {normalize_alias(display_name)})
     roots = sorted({str(r)[:8] for r in cnpj_roots if str(r).strip()})
     entity = {
         "pk": f"ENT#{entity_id}",
@@ -1173,6 +1182,37 @@ def _loose_word(form: Any) -> bool:
     return bool(f) and " " not in f and not _TICKER_ALIAS.match(f)
 
 
+def parent_brands(ent: dict[str, Any], *parents: dict[str, Any] | None,
+                  forms: Iterable[str] | None = None) -> list[str]:
+    """#428: the raw forms of ``ent`` that are its parent's name, not its own.
+
+    A form is the parent's when the parent answers to it (alias, label or id) and the child's own name merely
+    extends it: "Itau" for "Itau Corretora", "Safra" for "J Safra". A name that IS the child's
+    ("Bradescard", which Bradesco also lists), a full legal name and a ticker stay with the child."""
+    held = {normalize_alias(a) for p in parents if p and p.get("entity_id") != ent.get("entity_id")
+            for a in [*(p.get("alias_forms") or []), *(p.get("aliases") or []), p.get("display_name") or "",
+                      re.sub(r"[-_]", " ", str(p.get("entity_id")))]}
+    own = normalize_alias(str(ent.get("display_name") or ""))
+    out = []
+    for f in (ent.get("alias_forms") or ent.get("aliases") or []) if forms is None else forms:
+        na = normalize_alias(str(f))
+        if na in held and na != own and f" {na} " in f" {own} " and not _TICKER_ALIAS.match(na):
+            out.append(f)
+    return out
+
+
+def _parent_rows(ent: dict[str, Any], t: Any) -> list[dict[str, Any]]:
+    """The parent's row and, when that row was merged away, the surviving one."""
+    pid = ent.get("parent")
+    if not pid or pid == ent.get("entity_id"):
+        return []
+    row = get_entity(str(pid), table=t)
+    cid = (row or {}).get("canonical_id")
+    if cid == ent.get("entity_id"):
+        return []
+    return [r for r in (row, get_entity(str(cid), table=t) if cid and cid != pid else None) if r]
+
+
 def accumulate_aliases(
     entity_id: str,
     forms: Iterable[str],
@@ -1205,6 +1245,9 @@ def accumulate_aliases(
     forms = list(forms)
     if _is_automated(source) and _is_protected(ent, "industries"):
         forms = [f for f in forms if not _TICKER_ALIAS.match(str(f or "").strip().upper())]
+    # #428: a subsidiary never picks up its parent's bare name, whatever the source.
+    borrowed = parent_brands(ent, *_parent_rows(ent, t), forms=forms)
+    forms = [f for f in forms if f not in borrowed]
     norm_set = set(ent.get("aliases") or [])
     cur_forms = list(ent.get("alias_forms") or [])
     forms_upper = {f.upper() for f in cur_forms}
@@ -2536,12 +2579,14 @@ def _load_maps(
     root_owners: dict[str, set[str]] = {}
     merged: dict[str, str] = {}
     vehicles: set[str] = set()
+    rows: dict[str, dict[str, Any]] = {}
     kwargs: dict[str, Any] = {}
     while True:
         resp = t.scan(**kwargs)
         for it in resp.get("Items", []):
             if it.get("type") == "entity" and it.get("entity_id"):
                 eid = it["entity_id"]
+                rows[eid] = it
                 forms = list(it.get("alias_forms") or it.get("aliases") or [])
                 aliases[eid] = forms
                 trust[eid] = it.get("confidence") == "curated" or bool(it.get("news_safe"))
@@ -2565,6 +2610,15 @@ def _load_maps(
         if not start:
             break
         kwargs["ExclusiveStartKey"] = start
+    # #428: whatever the stored row says, a subsidiary does not match on its parent's bare
+    # name ("Itaú" is not Itaú Consórcio). Group news reaches it through the parent link.
+    for eid, it in rows.items():
+        pid = str(it.get("parent") or "")
+        if not pid or merged.get(pid, pid) == merged.get(eid, eid):
+            continue
+        borrowed = parent_brands(it, rows.get(pid), rows.get(merged.get(pid, "")), forms=aliases[eid])
+        if borrowed:
+            aliases[eid] = [f for f in aliases[eid] if f not in borrowed]
     # A root claimed by more than one entity is ambiguous evidence, which is not
     # evidence: drop it rather than pick. (Measured 2026-09-20: 1,686 roots across
     # 1,824 entities, zero contested — so this is a guard, not a filter.)

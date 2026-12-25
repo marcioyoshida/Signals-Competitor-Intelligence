@@ -2187,6 +2187,11 @@ function threatChip(score) {
   return `<span class="badge badge--${cls}" title="nível de ameaça do sinal, de 0 a 100">ameaça ${s}</span>`;  // #411: say what the number is
 }
 
+// #428: a followed subsidiary sees its parent's events as group events, never as its own.
+function groupTxt(c) {
+  const k = c.group_event_for;
+  return `Evento do grupo ${c.entity_label || c.subject_label || ""}: o assunto não é ${k.join(", ")}, que você acompanha.`;
+}
 // --- row renderers ---------------------------------------------------------
 function rowsCard(list) {
   list = (list || []).filter(inSector);
@@ -2195,6 +2200,7 @@ function rowsCard(list) {
     ${dCell(r.date)}
     <span class="ent" title="${U.esc((r.watched ? "Meu concorrente · " : "") + (r.entity_label || r.label || "—"))}">${r.watched ? `<span class="watch-star" aria-label="meu concorrente">★</span>` : ""}${U.esc(r.entity_label || r.label || "—")}</span>
     <span class="ttl" title="${U.esc(r.title || "")}">${U.esc(r.title || "")}</span>
+    ${(r.group_event_for || []).length ? `<span class="meta" title="${U.esc(groupTxt(r))}">evento do grupo</span>` : ""}
     ${r.macro_note && r.macro_note.text ? `<span class="macro-note-dot" title="${U.esc(r.macro_note.text)}">◐</span>` : ""}
     ${r.threat_score != null ? threatChip(r.threat_score) : ""}</div>`).join("");
 }
@@ -4231,7 +4237,7 @@ const HOJE_LENSES = { cro: ["regulatory", "dou", "cvm_normas"], cco: ["sanctions
                       cpo: ["ofertas", "entrants", "product"] };
 function cardRow(c) {
   return { id: c.id, entity_label: c.entity_label || c.subject_label, date: c.date, threat_score: c.threat_score,
-           industries: c.industries, watched: !!c.watched, title: clipW(c.narrative || c.subject_label, 170) };
+           industries: c.industries, watched: !!c.watched, group_event_for: c.group_event_for, title: clipW(c.narrative || c.subject_label, 170) };
 }
 function hojeAlerts(officer, since) {
   const lenses = HOJE_LENSES[officer];
@@ -4923,7 +4929,8 @@ function cardDetail(c) {
     : derivedOnly
       ? `<p class="hd-note dsrc-derived" style="margin-top:var(--s3)">Indicador calculado pela Onça a partir das fontes monitoradas (por exemplo, a ausência de sinais) — não há uma fonte única a citar.</p>`
       : `<p class="hd-note" style="margin-top:var(--s3)">Este cartão não traz link para a fonte original — trate como não verificado.</p>`;
-  return meta + `<div class="callout">${body}</div>` + src;
+  const grp = (c.group_event_for || []).length ? `<p class="hd-note">${U.esc(groupTxt(c))}</p>` : "";
+  return meta + grp + `<div class="callout">${body}</div>` + src;
 }
 function inspect(id) {
   if (String(id || "").indexOf("sector_event:") === 0 && inspectSectorEvent(id)) return;

@@ -93,3 +93,22 @@ build, ADR 016).
   CNPJ filings; news about "Itaú's consórcio arm" still resolves to the parent — a known
   residual, same class as the manager==brand note in the FIAGRO memory).
 - `parent`/`industries` are additive fields; existing consumers are unaffected.
+
+## Addendum 2026-12-24 — a subsidiary is matched by its own name (#428)
+
+Discovery gave each subsidiary its parent's bare brand as an alias ("ITAÚ" on Itaú Consórcio), so
+bank news and fund filings became cards whose subject was the subsidiary. Over 90 days, 604 of 612
+stored subsidiary cards cited nothing about the subsidiary.
+
+**Decision.** A subsidiary is matched by its own name or CNPJ. A name belongs to the parent when the
+parent answers to it (alias, label or id) and the subsidiary's name merely extends it. A name that is
+the subsidiary's own (Bradescard), a full legal name and a fund ticker stay with the subsidiary.
+
+- `entity_registry.parent_brands` is the rule. `put_entity` and `accumulate_aliases` apply it on
+  write and `_load_maps` on read, so an old row cannot match on the parent's brand.
+- News about a line of business still reaches the one subsidiary in that line ("Itaú … consórcio").
+  A fund filing does not: a FIDC of consórcio receivables is about the fund.
+- Group events reach a followed subsidiary through the parent link. In the tenant's own feed the
+  parent's card carries `group_event_for` and the app labels it "evento do grupo". It gets no
+  watchlist boost and no alert.
+- Rows are cleaned with `scripts/parent_brand_cleanup.py` (dry run, backup, journal).

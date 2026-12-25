@@ -241,3 +241,16 @@ def test_digest_section_lists_the_weeks_alerts_on_watched_entities():
                           ["itau"], today="2026-11-02")
     assert part["lines"] == ["Itaú: Itaú lança produto"] and "Itaú" in part["headline"]
     assert wl.digest_part(PFEED, [], today="2026-11-02") is None
+
+
+def test_a_parents_card_is_a_group_event_for_the_watched_subsidiary():
+    # #428: watched but not boosted, alerted on or credited to the subsidiary
+    sc = _scoped()
+    sc["groups"] = {"itau": ["itau-consorcio", "itau-corretora"]}
+    sc["entity_attrs"]["itau-consorcio"] = {"label": "Itaú Consórcio"}
+    out = wl.apply_to_feed(sc, {"watchlist": ["itau-consorcio"]})
+    by = {c["id"]: c for c in out["feed"]}
+    assert by["b"]["group_event_for"] == ["Itaú Consórcio"]
+    assert "watched" not in by["b"] and by["b"]["rank_score"] == 60
+    assert "group_event_for" not in by["a"]
+    assert wl.watch_events(out, out["watchlist"], now=dt.date(2026, 11, 3)) == []
