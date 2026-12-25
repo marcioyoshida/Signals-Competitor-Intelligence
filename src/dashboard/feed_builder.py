@@ -1162,6 +1162,23 @@ def _scope_sector_blocks(feed: dict[str, Any], keep: set[str], row_ok: Any) -> d
     }
 
 
+def _without_unoffered(node: Any, hide: frozenset[str]) -> Any:
+    """#434: ``node`` without the slugs in ``hide``, as a list value or a dict key. A rule that
+    concerns every sector is tagged with every industry, so the tag of one we don't offer yet would
+    show as a chip on any tenant's card. Copy-on-write: an untouched branch is returned as is (the
+    feed is shared, never edited in place)."""
+    if isinstance(node, dict):
+        out = {k: _without_unoffered(v, hide) for k, v in node.items() if k not in hide}
+        same = len(out) == len(node) and all(out[k] is node[k] for k in out)
+        return node if same else out
+    if isinstance(node, list):
+        kept = [_without_unoffered(v, hide) for v in node
+                if not (isinstance(v, str) and v in hide)]
+        same = len(kept) == len(node) and all(a is b for a, b in zip(kept, node))
+        return node if same else kept
+    return node
+
+
 def scope_feed_to_modules(feed: dict[str, Any], modules: Any, *,
                           decisions: list[dict[str, Any]] | None = None,
                           tdr_baseline_hours: float | None = None) -> dict[str, Any]:
@@ -1279,7 +1296,9 @@ def scope_feed_to_modules(feed: dict[str, Any], modules: Any, *,
     )
     out["executive"] = _rescope_executive(out, decisions=decisions,
                                           tdr_baseline_hours=tdr_baseline_hours)
-    return out
+    from src.ingest.registry import NOT_OFFERED
+    hide = NOT_OFFERED - keep
+    return _without_unoffered(out, hide) if hide else out
 
 
 def _entry_industry_row(

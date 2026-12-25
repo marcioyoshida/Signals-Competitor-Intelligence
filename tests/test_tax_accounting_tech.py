@@ -154,3 +154,33 @@ def test_tax_words_open_the_news_gate_only_for_tax_companies():
 ])
 def test_shared_names_need_a_tax_clue(title, eid, hit):
     assert entities._shared_brand_named(entities._SHARED_BRANDS[eid], {"title": title}) is hit
+
+
+def test_tenant_feed_never_names_the_unoffered_industry():
+    """A rule for every sector carries every industry tag; a tenant must not see this one."""
+    import copy
+    import json
+
+    from src.dashboard.feed_builder import scope_feed_to_modules
+
+    feed = {
+        "run_date": "2026-12-25",
+        "feed": [{"id": "a", "date": "2026-12-25", "narrative": "x", "citations": [],
+                  "industries": ["banking", "fintech", "tax-accounting-tech"]},
+                 {"id": "b", "date": "2026-12-25", "narrative": "y", "citations": [],
+                  "industries": ["tax-accounting-tech"]}],
+        "entities": [{"entity": "omie", "industries": ["fintech", "tax-accounting-tech"]},
+                     {"entity": "sovos", "industries": ["tax-accounting-tech"]}],
+        "entity_attrs": {"omie": {"industries": ["fintech", "tax-accounting-tech"]},
+                         "sovos": {"industries": ["tax-accounting-tech"]}},
+        "industries": [{"slug": "fintech"}, {"slug": "tax-accounting-tech"}],
+        "industry_options": [{"slug": "fintech"}, {"slug": "tax-accounting-tech"}],
+    }
+    before = copy.deepcopy(feed)
+    out = scope_feed_to_modules(feed, ["fintech"])
+    assert "tax-accounting-tech" not in json.dumps(out)
+    assert [c["id"] for c in out["feed"]] == ["a"]
+    assert [e["entity"] for e in out["entities"]] == ["omie"]
+    assert feed == before  # the shared feed is not edited in place
+    # A tenant that does hold it (a named buyer with an explicit plan) still gets it.
+    assert "tax-accounting-tech" in json.dumps(scope_feed_to_modules(feed, ["tax-accounting-tech"]))
