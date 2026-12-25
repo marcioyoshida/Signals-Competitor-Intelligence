@@ -12,7 +12,7 @@ from pathlib import Path
 
 import yaml
 from edge_policy import (apex_public_js, exec_exemption_js, public_paths_js, share_link_js, site_paths_js,
-                         unauthorized_js)
+                         unauthorized_js, update_one_at_a_time)
 from bedrock_profiles import model_profiles
 from identity import DEMO_TENANTS, build_identity_pool, build_managed_login_branding
 from aws_cdk import App, ArnFormat, CfnOutput, CfnTag, Duration, RemovalPolicy, SecretValue, Size, Stack, Tags
@@ -4296,6 +4296,9 @@ class OncaPrototypeStack(Stack):
             ),
             description="CloudWatch traffic monitor for the pilot dashboard",
         )
+
+        # #418: every CloudFront Function in the stack updates after the one before it (throttling).
+        update_one_at_a_time([c for c in self.node.find_all() if isinstance(c, cloudfront.CfnFunction)])
 
 
 app = App()

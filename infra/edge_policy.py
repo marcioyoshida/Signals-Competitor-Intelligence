@@ -216,3 +216,12 @@ def unauthorized_js() -> str:
         "        'content-type': { value: 'text/html; charset=utf-8' }, 'cache-control': { value: 'no-store' } },\n"
         f"      body: {{ encoding: 'text', data: {json.dumps(UNAUTHORIZED_HTML, ensure_ascii=False)} }} }};\n"
     )
+
+
+def update_one_at_a_time(functions: list) -> None:
+    """Chain CloudFront Functions so CloudFormation never updates two of them together.
+
+    A change to the public file list touches all of them, and CloudFront throttles the parallel
+    update/publish calls ("Rate exceeded"), which rolls the whole stack back (twice on 2026-12-25)."""
+    for before, after in zip(functions, functions[1:]):
+        after.add_dependency(before)
