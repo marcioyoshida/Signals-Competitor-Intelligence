@@ -375,10 +375,18 @@ def _names(label: Any) -> list[str]:
     return [t for t in toks if t not in _STOP] or toks      # "Banco do Brasil" is all stop words
 
 
-def _leads_with(title: Any, label: Any) -> bool:
+def _mentions(text: Any, label: Any, aliases: Any = ()) -> bool:
+    """The text names the company: a word of its display name, or one of its other names in full
+    (a listed fund is stored as "XP Malls" and appears in headlines as its ticker)."""
+    t = fold(text)
+    return any(re.search(rf"\b{re.escape(n)}\b", t) for n in [*_names(label), *(fold(a) for a in aliases or () if len(str(a)) > 2)])
+
+
+def _leads_with(title: Any, label: Any, aliases: Any = ()) -> bool:
     """The headline opens with this company ("Tema: Binance acelera…" counts)."""
     t = fold(title)
-    if label and t.startswith(fold(label)):
+    if any(re.match(rf"(?:grupo |banco )?{re.escape(fold(a))}\b", part) for a in [label, *(aliases or ())] if len(str(a or "")) > 2
+           for part in (t, t.split(":", 1)[-1].strip())):
         return True
     for part in (t, t.split(":", 1)[-1]):
         words = [w for w in re.findall(r"[a-z0-9]+", part) if w not in ("grupo", "banco", "fintech", "o", "a", "os", "as")]
@@ -388,7 +396,7 @@ def _leads_with(title: Any, label: Any) -> bool:
 
 
 def pick(sources: list[dict[str, Any]], *, today: str, vehicle: bool = False, label: str | None = None,
-         regulatory: bool = False) -> dict[str, Any] | None:
+         regulatory: bool = False, aliases: Any = ()) -> dict[str, Any] | None:
     """The lead fact, its corroborating facts (same story) and how many other new facts there were."""
     facts = []
     for s in sources or []:
@@ -398,11 +406,11 @@ def pick(sources: list[dict[str, Any]], *, today: str, vehicle: bool = False, la
         if f:
             if f["lens"] in ("news", "fatos", "sec") and _age(f["date"], today) > STALE_DAYS:
                 f["weight"] = round(f["weight"] * 0.5, 3)
-            if f["lens"] == "news" and label and not any(re.search(rf"\b{n}\b", fold(f.get("title"))) for n in _names(label)):
+            if f["lens"] == "news" and label and not _mentions(f.get("title"), label, aliases):
                 f["weight"] = round(f["weight"] * 0.6, 3)      # the headline does not name the company
             if vehicle and f["lens"] in ("news", "fatos") and not f.get("why"):
                 hit = next((x for x in _FUND_NEWS if x[0].search(fold(f.get("title") or f["text"]))), None)
-                if hit and any(re.search(rf"\b{n}\b", fold(f["text"])) for n in _names(label)):
+                if hit and _mentions(f["text"], label, aliases):
                     f.update(event="fund_news", label=hit[1], weight=hit[2], why=hit[3], question=hit[4])
             if regulatory and f["event"] not in ("act", "rule", "debate", "enforcement"):
                 f["weight"] = round(f["weight"] * 0.4, 3)      # a "Regulatório" card is about a rule
@@ -415,8 +423,7 @@ def pick(sources: list[dict[str, Any]], *, today: str, vehicle: bool = False, la
     def same(a: dict[str, Any], b: dict[str, Any]) -> bool:
         return a is not b and bool(a.get("title")) and len(_toks(a) & _toks(b)) >= 2
 
-    names = _names(label)
-    lead = max(facts, key=lambda f: (f["weight"], sum(fold(f["text"]).count(t) for t in names[:1]),
+    lead = max(facts, key=lambda f: (f["weight"], _mentions(f["text"], label, aliases),
                                      not _CLICK.search(fold(f["text"])) and len(f.get("title") or "") < 160, sum(same(f, g) for g in facts), f["date"]))
     support = [g for g in facts if same(lead, g)]
     outlets = {fold(x.get("publisher")) for x in [lead, *support] if x.get("publisher")}
@@ -535,7 +542,7 @@ _FUND_NEWS = [(re.compile(p), lab, w, why, q) for p, lab, w, why, q in (
 
 def _rule_why(lead: dict[str, Any], label: str | None) -> str | None:
     t, who = fold(lead["text"]), (label or "a empresa").split(" / ")[0]
-    own = _leads_with(lead.get("title"), label)      # the headline is about this company
+    own = _leads_with(lead.get("title"), label, lead.get("aliases"))      # the headline is about this company
     seg = next((n for n, pat in _SEGMENTS if pat.search(t)), None)
     if lead["event"] == "leak":
         return ("Um caso assim pode levar o regulador a cobrar o mesmo controle de quem opera de forma parecida."
@@ -575,17 +582,18 @@ def _rule_why(lead: dict[str, Any], label: str | None) -> str | None:
 
 
 def build(sources: list[dict[str, Any]], *, today: str, label: str | None = None,
-          vehicle: bool = False, regulatory: bool = False, ask: Callable[[str, str], str | None] | None = None,
+          vehicle: bool = False, regulatory: bool = False, aliases: Any = (), ask: Callable[[str, str], str | None] | None = None,
           deadline: str | None = None) -> dict[str, Any]:
     """The card's brief: {what, why, consider, why_basis, others, score, factors, score_line, citations}.
 
     ``ask(prompt, system)`` is the model call, used only to put an English SEC excerpt into Portuguese."""
-    p = pick(sources, today=today, vehicle=vehicle, label=label, regulatory=regulatory)
+    p = pick(sources, today=today, vehicle=vehicle, label=label, regulatory=regulatory, aliases=aliases)
     value, factors = score(p)
     if not p:
         return {"what": None, "why": None, "consider": None, "why_basis": "no new fact", "others": 0,
                 "score": value, "factors": factors, "score_line": score_line(value, factors), "citations": []}
     lead = p["lead"]
+    lead["aliases"] = aliases
     if lead.get("english") and ask is not None:
         pt = " ".join(str(ask("Trecho: " + lead["english"], SYSTEM_SEC) or "").split()).strip('"')
         if pt and not pt.upper().startswith("NADA") and len(pt) < 320 and not (
@@ -654,6 +662,7 @@ def attach(card: dict[str, Any], sources: list[dict[str, Any]], *, meta: dict[st
     inds = set(meta.get("industries") or [])
     b = build(sources, today=str(card.get("run_date") or card.get("as_of") or ""),
               label=meta.get("display_name") if card.get("entity") else None,
+              aliases=meta.get("aliases") or () if card.get("entity") else (),
               vehicle=bool(inds) and inds <= _FUND_INDUSTRIES,
               regulatory=str(card.get("kind") or "").startswith("regulatory"), ask=ask, deadline=card.get("deadline"))
     if "score_v1" not in card:

@@ -200,3 +200,22 @@ def test_the_source_list_starts_with_the_source_of_the_fact():
     site = Path(__file__).resolve().parents[1] / "src/dashboard/site"
     assert "f.brief.citations) || []).concat(f.citations" in (site / "v2/app.js").read_text()
     assert "c.brief.citations) || []).concat(c.citations" in (site / "sample/index.html").read_text()
+
+
+def test_a_company_is_recognised_by_its_other_names():
+    meta = {"display_name": "Alfa Malls", "aliases": ["ABCD11", "ALFA MALLS FII"], "industries": ["real-estate-funds"]}
+    c = B.attach(_card(entity="abcd11"), [news("ABCD11 confirma pagamento de dividendos")], meta=meta)
+    assert c["brief"]["why"] and c["threat_score"] == 0.4
+    c = B.attach(_card(), [news("BetaBank lança cartão global")], meta={"display_name": "Alfa Holdings", "aliases": ["BETABANK"]})
+    assert c["brief"]["why"] and c["threat_score"] == 0.5
+
+
+def test_one_weekly_priority_per_brand():
+    from src.synth import executive
+
+    cards = [_briefed(i, t, entity_label=lab) for i, t, lab in (
+        ("a", "Banco Alfa expõe dados de chaves Pix", "Alfa"), ("b", "Banco Alfa lança cartão global", "Alfa Brasil"))]
+    cards[1]["entity"] = "alfa-brasil"
+    B.finish(cards)
+    top = executive.build_executive({"feed": cards, "run_date": TODAY, "dates": [TODAY]})["cso"]["weekly"]["by_industry"]["__all__"]["top_priorities"]
+    assert len(top) == 1 and top[0]["brief"]["why"]

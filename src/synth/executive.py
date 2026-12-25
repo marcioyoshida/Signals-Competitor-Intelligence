@@ -567,7 +567,8 @@ def build_cso_weekly(feed: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any
             ranked = card_brief.one_per_story(sorted(
                 (c for c in rc if (c.get("brief") or {}).get("why")), key=lambda c: (_threat(c), _blast(c)), reverse=True))
             named: set[str] = set()           # one priority per company
-            ranked = [c for c in ranked if not c.get("entity") or c["entity"] not in named and not named.add(c["entity"])]
+            brand = lambda c: " ".join(card_brief._names(c.get("entity_label") or c["entity"])[:1])  # noqa: E731 "Santander Brasil" = "Santander"
+            ranked = [c for c in ranked if not c.get("entity") or brand(c) not in named and not named.add(brand(c))]
         top = []
         for c in ranked[:3]:
             h = _headline(c)
