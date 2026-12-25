@@ -197,8 +197,8 @@ UNAUTHORIZED_HTML = (
     '<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
     '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Acesso restrito · Onça</title>'
     "<style>:root{color-scheme:light dark}body{max-width:30rem;margin:15vh auto;padding:0 1.5rem;"
-    "font:16px/1.5 system-ui,sans-serif}p{opacity:.75}a{color:#9a6b1f;font-weight:600;margin-right:1.2rem}"
-    "@media (prefers-color-scheme:dark){a{color:#d9a548}}</style>"
+    "font:16px/1.5 system-ui,sans-serif}p{opacity:.75}a{color:#157a5a;font-weight:600;margin-right:1.2rem}"
+    "@media (prefers-color-scheme:dark){a{color:#3ec39a}}</style>"
     "<h1>Acesso restrito</h1><p>Esta área é exclusiva da equipe de operação da Onça. "
     "Clientes entram pelo painel executivo.</p>"
     '<a href="/exec">Painel executivo</a><a href="/pricing.html">Planos</a><a href="/">Início</a>'

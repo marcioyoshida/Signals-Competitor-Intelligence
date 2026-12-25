@@ -1228,6 +1228,8 @@ class OncaPrototypeStack(Stack):
                 "/v2/app.js",
                 "/v2/context.js",
                 "/v2/signin.css",  # #277 own sign-in form, attached by context.js
+                "/v2/public.css",  # #418 the public pages' shared look
+                "/v2/public.js",
                 "/v2/app-guard.js",  # #258 store app: no purchase affordance on any page
                 # v3 executive dashboard (ADR 021) — clean route /exec.
                 "/v3/index.html",

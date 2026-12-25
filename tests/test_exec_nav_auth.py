@@ -175,18 +175,16 @@ def test_exec_touch_targets_are_44px():
 
 
 def test_public_pages_touch_targets_are_44px():
-    """#281: pricing / sample / docs — every link reaches 44px under a coarse pointer."""
-    for rel in ("pricing.html", "sample/index.html", "docs/index.html", "docs/privacy.html",
-                "docs/terms.html", "docs/celular-seguranca.html"):
+    """#281/#418: every public page takes its 44px rules from the one shared stylesheet."""
+    css = (SITE / "v2/public.css").read_text(encoding="utf-8")
+    touch = css.split("@media (pointer: coarse)", 1)[1]
+    assert "a:where(:not(.btn):not(.pbtn):not(.mlink))::after" in touch and "inset: -15px" in touch
+    assert ".pub .mlink, .pub .src { display: inline-flex; align-items: center; min-height: 44px; }" in touch
+    assert "min-height: 48px" in css.split(".pub .btn, .pub .pbtn {", 1)[1].split("}", 1)[0]
+    for rel in ("pricing.html", "sample/index.html", "sample/regulatorio.html", "docs/index.html", "docs/privacy.html",
+                "docs/terms.html", "docs/celular-seguranca.html", "docs/excluir-conta.html", "docs/baas.html"):
         html = (SITE / rel).read_text(encoding="utf-8")
-        assert "@media (pointer: coarse)" in html, rel
-        blk = html.split("@media (pointer: coarse)", 1)[1].split("</style>", 1)[0]
-        assert "a:where(:not(.btn):not(.pbtn):not(.mlink))::after" in blk and "inset: -15px" in blk, rel
-    pricing = (SITE / "pricing.html").read_text(encoding="utf-8")
-    assert ".mlink { display: inline-flex; align-items: center; min-height: 44px; }" in pricing
-    assert ".pbtn, .cta a.btn" in pricing.split("@media (pointer: coarse)", 1)[1]
-    sample = (SITE / "sample/index.html").read_text(encoding="utf-8")
-    assert ".card .foot a.cite" in sample and ".card p a.cite::after { inset: -16px -17px; }" in sample
+        assert '<link rel="stylesheet" href="/v2/public.css" />' in html and '<body class="pub' in html, rel
 
 
 def test_exec_painel_row_click_opens_drawer_and_ver_mais_is_explicit():

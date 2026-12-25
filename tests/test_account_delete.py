@@ -353,7 +353,7 @@ def test_public_deletion_page_pt_and_en():
     html = (SITE / "docs/excluir-conta.html").read_text(encoding="utf-8")
     assert "Excluir a sua conta" in html and "Delete your account" in html
     assert "contato@onssa.org" in html and "EXCLUIR" in html and "O que fica" in html and "What stays" in html
-    assert "a:where(:not(.btn):not(.pbtn):not(.mlink))::after" in html     # #281 touch targets
+    assert "/v2/public.css" in html     # #281 touch targets live in the shared stylesheet (#418)
     from infra import edge_policy
     assert edge_policy.PUBLIC_ALIASES["/excluir-conta"] == "/docs/excluir-conta.html"
     assert "/docs/excluir-conta.html" in edge_policy.public_paths_js(SITE)
