@@ -119,3 +119,107 @@ with the same licence, so a member can't show the board what they saw.
   on) filtered by board and not by client; it now takes the operator's own decisions only.
 - **One switch:** `PERSON_PREFS_LIVE` in `infra/app.py`. It goes on together with the privacy policy
   and terms that describe it. While it is off no individual can be invited.
+
+## Addendum 2026-12-25: decision support when work moves to AI (user story #437)
+
+- **Status:** Proposed. The owner asked for it, but hasn't accepted it yet. Nothing in it is built.
+
+### Why
+
+Boards are handing analysis work to AI agents. The person who used to choose the news, explain it
+and remember why something was decided is often gone, or is now an agent. The board still answers
+for each decision, so it needs to see which parts an agent wrote and which a person approved. It
+also needs to know when the grounds for a past decision have changed.
+
+Onça already holds most of what this needs. Each decision record (`decision_log`) keeps the
+officer's recommendation, the verdict, rationale, actor, evidence, board adoption and outcome, and
+every change is journaled with its source. What is missing:
+- the decision isn't prepared before the meeting;
+- nobody is told when its grounds move;
+- a seat can't be handed to someone else.
+
+### User story
+
+> **As** a board member of a mid-sized bank or fintech whose analysis staff is partly being replaced
+> by AI agents,
+> **I want** Onça to prepare me for each decision, record what I and the agents did, and tell me when
+> the grounds of a past decision change,
+> **so that** I decide with the facts in front of me and can answer for every decision later, even
+> after the people or agents who prepared it have moved on.
+
+**Walk-through** (illustrative; no real institution):
+
+1. **Catch up.** The member opens Onça two days before the meeting. *Since your last visit* lists, in
+   order, new events on their watchlist, changes to cards they already saw, and open decisions
+   whose evidence moved. It is built from the feed and makes no AI call.
+2. **Pack for the meeting.** The company secretary entered the meeting dates. Three days before each
+   meeting the board gets a brief for the period since the last one: the five boards' reading
+   (ADR 031), open decisions with what changed, and what competitors did. A competitor that cut a
+   share of its staff and moved customer service to an AI agent appears here as a cited card.
+3. **Frame the decision.** From a card, *Decidir* opens a draft that holds:
+   - the question and the options;
+   - each board's position, including dissent;
+   - the cited sources;
+   - the **assumptions** the recommendation rests on. Each assumption points to something Onça can
+     watch: a company, a rule or consultation, or an indicator.
+4. **Record it.** In the meeting the decision is recorded with choice, rationale, who decided and
+   board adoption. Every part is labelled **proposed by an agent** or **written by a person**, and
+   the agents' recommendation stays visible next to the verdict. The PDF for the minutes (#425)
+   carries both.
+5. **Watch it.** Later the consultation becomes a final rule, which touches one assumption. The
+   decision's owner and the board get *the grounds of this decision changed*, with the new source.
+   That asks for a review; it doesn't reopen the decision on its own. On the review date Onça asks
+   for the outcome.
+6. **Hand it over.** The member leaves the board, or an analysis task moves from a person to an
+   agent. The next holder of the seat receives a handover containing:
+   - the seat's open decisions with their reasons and assumptions;
+   - its watched companies;
+   - its pending reviews.
+   The register shows the change of hands.
+
+### Acceptance criteria
+
+- [ ] *Since your last visit* per person (`OncaPersonPrefs` keeps the last visit), on both plans,
+  with no AI call.
+- [ ] Meeting dates per company account, and the brief generated before each one. Paid path only;
+  individuals get no board brief (decision 4).
+- [ ] A decision may hold `assumptions: [{text, watch: {kind: entity|rule|indicator, id}}]`, a
+  `review_at` date and an `owner_seat`. Existing decisions stay valid without them.
+- [ ] Every agent-written field carries `proposed_by: agent` and the agent's id. Person-written
+  fields carry the person's role, and the register and PDF show the difference. This builds on the
+  existing provenance stamps.
+- [ ] **No agent records a verdict, outcome or adoption.** Agents may only propose; tests prove that
+  an agent actor is refused on those three fields (ADR 021's human decision step).
+- [ ] *Grounds changed* alert: a new card or rule event that matches a watched assumption notifies
+  the owner seat and the board once per decision and event. It is deterministic, matched by id and
+  not by text.
+- [ ] Review-date prompt for the outcome; an unanswered review shows in the register as overdue.
+- [ ] Seat handover: moving a seat moves its open decisions, watchlist and pending reviews, and
+  journals who handed over to whom. Roles come from #426.
+- [ ] Tenant-scoped, with tests against cross-tenant reads. A client's decisions never enter the
+  shared knowledge base. Retention follows #344.
+
+### Measure
+
+Decision 5 stands: for companies the measure is decisions with outcomes, not visits. This story adds
+two figures: the share of *grounds changed* alerts that lead to a review, and the share of decisions
+that still have an owner after a handover.
+
+### Order
+
+1. #425 (register and PDF), with the agent/person labels and the new fields from the start.
+2. #426 (roles), with seat handover.
+3. Assumption watch and review dates.
+4. *Since your last visit*, which serves both doors.
+5. Meeting-timed pack.
+
+An *AI and workforce* market thread is a separate ticket. It would combine CVM filings attributed
+by company number (#430), headcount from the FRE forms (ported from Onça Setorial) and trade press
+already ingested, with no new Google News searches.
+
+### Open questions (owner)
+
+- Does the agents' recommendation belong in the minutes PDF, or only in Onça? It shows where the
+  board disagreed with the agents.
+- What is the default review date: 90 days, or one per decision?
+- Who may hand a seat over: the member, the company admin, or both?
