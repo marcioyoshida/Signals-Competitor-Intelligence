@@ -52,7 +52,7 @@ SECTOR_PT = {
     "asset-management": "Gestão de ativos", "wealth-management": "Wealth",
     "real-estate-funds": "FIIs", "agri-funds": "FIAGRO", "private-markets": "Private markets",
     "financial-data-analytics": "Dados & analytics", "advisory": "Advisory", "crypto": "Cripto",
-    "betting": "Apostas",
+    "betting": "Apostas", "tax-accounting-tech": "Fiscal e contábil",
 }
 
 

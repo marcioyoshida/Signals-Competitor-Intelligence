@@ -31,7 +31,8 @@ def allowed_industries_for_tier(tier: str) -> frozenset[str] | None:
 # artifact, a genuine "don't sell this yet" signal (see docs/2026-09-11-adr-launch-readiness.md,
 # "Coverage-gated GA sector list"). Recorded as excluded-until-revisited rather than left to
 # surface by accident in a provisioning call. Revisit only with a named buyer + an ingestion plan.
-NOT_READY_INDUSTRIES = ("closed-pension", "securitization", "private-markets")
+# #434 adds tax-accounting-tech: built 2026-12-25, not offered until a week of its cards is reviewed.
+NOT_READY_INDUSTRIES = ("closed-pension", "securitization", "private-markets", "tax-accounting-tech")
 
 
 # #187 (owner decisions 2026-09-28): Entry is PAID with a 14-day trial (self-registration

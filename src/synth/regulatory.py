@@ -134,6 +134,11 @@ _DATE_TXT = re.compile(r"(\d{1,2})o?\s+de\s+(" + "|".join(_MONTHS) + r")\s+de\s+
 
 # Affected-domain taxonomy (accent-free keyword -> domain label).
 _DOMAINS = [
+    # #434 — first: a split payment rule also says "arranjo de pagamento", and an IBS/CBS rule "crédito".
+    ("Split payment", [r"split payment", r"recolhimento na liquidacao financeira"]),
+    ("Tributos & documentos fiscais", [r"\bibs\b.{0,12}\bcbs\b", r"\bcbs\b.{0,12}\bibs\b", r"\bcgibs\b",
+                                       r"imposto sobre bens e servicos", r"documentos? fisca\w+ eletronicos?",
+                                       r"notas? fisca\w+ (?:de servicos? )?eletronicas?"]),
     ("Pagamentos / PIX", [r"\bpix\b", r"iniciacao do pix", r"regulamento do pix", r"arranjo de pagament"]),
     # Before the generic "Crédito" so securitização/recebíveis classify precisely.
     ("Securitização & crédito", [r"securitiz", r"\bfidc\b", r"\bcri\b", r"\bcra\b",
@@ -566,6 +571,9 @@ _DOMAIN_INDUSTRIES = {
     "Securitização & crédito": ["securitization", "fintech", "banking", "real-estate-funds"],
     "Previdência complementar": ["closed-pension", "asset-management"],
     "Seguros & previdência": ["insurance"],                                        # #71
+    # #434: split payment moves the tax at settlement, so it binds whoever settles the payment too.
+    "Split payment": ["tax-accounting-tech", "banking", "acquiring", "fintech"],
+    "Tributos & documentos fiscais": ["tax-accounting-tech"],
     "Autorizações & governança": ["banking", "fintech", "insurance", "investment-banking", "consorcio"],
     "Setor financeiro": ["banking", "fintech", "insurance"],
 }
@@ -587,6 +595,7 @@ _INDUSTRY_PT = {
     "real-estate-funds": "FIIs", "agri-funds": "Fiagro", "advisory": "Consultoria",
     "wealth-management": "Gestão de patrimônio", "private-markets": "Private equity / FIP",
     "financial-data-analytics": "Infraestrutura de mercado",
+    "tax-accounting-tech": "Tecnologia fiscal e contábil",
 }
 # #195: the affected-domain label of a card whose cohort comes from the act's own classification
 _INDUSTRY_DOMAIN = {
@@ -598,6 +607,7 @@ _INDUSTRY_DOMAIN = {
     "agri-funds": "Fiagro", "investment-banking": "Intermediação (DTVM/corretoras)",
     "advisory": "Consultoria de valores mobiliários", "wealth-management": "Gestão de patrimônio",
     "private-markets": "Private equity / FIP", "financial-data-analytics": "Infraestrutura de mercado",
+    "tax-accounting-tech": "Tributos & documentos fiscais",
 }
 
 

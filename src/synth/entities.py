@@ -707,7 +707,15 @@ class _SharedBrand:
     clue: str = ""   # regex that replaces _BRAND_CLUE
 
 
+# #434: these four names are also other companies and plain words; tax or accounting must be in view.
+_TAX_CLUE = (r"\b(?:TRIBUT\w+|FISCA(?:L|IS)|IMPOSTOS?|CONT[AÁ]B\w+|CONTADOR\w*|NOTAS? FISCA(?:L|IS)|NFS?-?E|ERP|"
+             r"SOFTWARES?|IBS|CBS|SPLIT PAYMENT|SPED|TOTVS|THOMSON REUTERS|OMIE|CONTA ?AZUL)\b")
+
 _SHARED_BRANDS: dict[str, _SharedBrand] = {
+    "synchro": _SharedBrand("SYNCHRO", clue=_TAX_CLUE),
+    "nibo": _SharedBrand("NIBO", clue=_TAX_CLUE),
+    "iob": _SharedBrand("IOB", clue=_TAX_CLUE),
+    "questor": _SharedBrand("QUESTOR", clue=_TAX_CLUE),
     "cielo": _SharedBrand("CIELO", other=r"\b(?:CRIPTO|TRADING|ODINBOT|ANDROID|PIXEL|WALLETS?)\b", after=r"\s+FINANCE\b"),
     "neon": _SharedBrand("NEON", other=r"\b(?:GEMINI|GOOGLE|ALPHABET|TOKENS|EVANGELION|HOLDINGS)\b"),
     "stone": _SharedBrand("STONE", after=r"\s+(?:UP|AGE|MINERALS|SOBER|ISLAND)\b"),

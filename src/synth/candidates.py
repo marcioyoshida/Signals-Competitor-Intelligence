@@ -270,6 +270,8 @@ def extract_candidates(
 
     candidates.sort(
         key=lambda c: (
+            # #434: a card about an industry we don't offer yet only fills a slot nobody else needs
+            0 if not c.get("entities") and _reg.spare_slot_only(c.get("seed") or {}) else 1,
             1 if c.get("is_alert") else 0,
             len(c.get("lenses") or []),
             c.get("threat_score") or 0,

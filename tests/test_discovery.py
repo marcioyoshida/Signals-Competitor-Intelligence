@@ -25,7 +25,9 @@ def test_no_pricing_tiers_tenant_or_entity_data_leak():
         assert word not in blob, word
     for slug in ("itau", "bradesco", "nubank", "btg"):          # no entity roster
         assert slug not in blob.lower().replace("itaú", "")
-    assert len(discovery.INDUSTRIES) == len(INDUSTRIES)          # every industry, display names only
+    # every industry we offer, display names only; #434's is built but not offered, so not announced
+    assert len(discovery.INDUSTRIES) == len(INDUSTRIES) - 1
+    assert not any(w in blob.lower() for w in ("tax-accounting-tech", "fiscal e cont"))
 
 
 def test_openapi_describes_real_routes_with_auth():

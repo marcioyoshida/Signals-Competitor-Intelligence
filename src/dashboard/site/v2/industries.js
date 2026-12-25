@@ -189,6 +189,16 @@
          L("risco", "Risco do originador", "estresse + reclamações", { scroll: true })]],
       fold: [L("regulatorio", "Regulatório", "CVM/BCB · registradoras"), L("swot", "SWOT", "teses vetadas")],
     },
+    "tax-accounting-tech": {
+      label: "Fiscal e contábil", title: "Tecnologia fiscal e contábil — reforma tributária e software",
+      lede: "O regulatório (reforma tributária, nota fiscal eletrônica) lidera; Comparar posiciona os " +
+        "fornecedores de software.",
+      ask: ["Que regras da reforma tributária saíram na janela?", "Como se posicionam os softwares fiscais?",
+        "O que mudou no split payment?"],
+      leads: [L("regulatorio", "Regulatório", "tributos e documentos fiscais"),
+        [L("comparar", "Comparar fornecedores", "ameaça × momentum", { opts: { limit: 12 } }),
+         L("mapa", "Mapa", "posição no ecossistema")]],
+    },
   };
 
   // Generic fallback for any industry without a bespoke design (never blank).

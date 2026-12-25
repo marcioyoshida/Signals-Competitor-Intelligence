@@ -154,6 +154,19 @@ def _has_finance_context(text: str) -> bool:
     return bool(_FINANCE_RE.search((text or "").lower()))
 
 
+# #434: the same gate for the tax-software companies only. "Imposto" or "nota fiscal" next to a
+# bank is a how-to for its customers; next to Omie or Synchro it is the business.
+TAX_TERMS = ("tribut", "fiscal", "fiscais", "imposto", "contáb", "contab", "contador", "software", "erp",
+             "ibs", "cbs", "nf-e", "nfs-e", "split payment", "startup", "compra", "inteligência artificial")
+_TAX_RE = re.compile(r"(?<![0-9a-zà-ÿ])(?:" + "|".join(re.escape(k) for k in TAX_TERMS) + r")")
+
+
+def _in_context(title: str, term: str, tax_terms: frozenset[str]) -> bool:
+    """Business news about ``term``: a finance word, or a tax word for a tax-software company."""
+    return _has_finance_context(title) or (
+        term.lower() in tax_terms and bool(_TAX_RE.search(re.sub(re.escape(term), " ", title or "", flags=re.I).lower())))
+
+
 def _phrase_match(term_folded: str, title_folded: str) -> bool:
     """Whole-phrase match: `term_folded` must occur in `title_folded` with a
     non-alphanumeric (or string-edge) boundary on both sides.
@@ -222,8 +235,12 @@ def fetch_news(
     sector_vocab: dict[str, list[str]] | None = None,
     sector_fetcher: Callable[[str], bytes] | None = None,
     direct_sink: list[dict[str, Any]] | None = None,
+    tax_terms: Iterable[str] = (),
 ) -> list[dict[str, Any]]:
     """Recent headlines mentioning a competitor in the title (higher precision).
+
+    ``tax_terms`` (#434): the search terms of tax-software companies, whose headlines may pass the
+    business-news gate on a tax word (``TAX_TERMS``) as well as a finance one.
 
     ``direct_sink`` (a list) receives every parsed outlet-feed item, matched or not, so a caller
     that fetches sector news separately can run :func:`prefer_direct_links` over it too.
@@ -235,6 +252,7 @@ def fetch_news(
     today = today or dt.date.today()
     cutoff = today - dt.timedelta(days=lookback_days)
     fetch = fetcher or _fetch_rss
+    tax = frozenset(str(t).strip().lower() for t in tax_terms)
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     # Full deduped set drives the (cheap, bounded) outlet-feed matching so EVERY
@@ -261,7 +279,7 @@ def fetch_news(
             if _excluded(term, title_f, excludes):
                 continue
             # and it must be business news (drops band/stadium/culture noise)
-            if require_finance_context and not _has_finance_context(title):
+            if require_finance_context and not _in_context(title, term, tax):
                 continue
             if rec["id"] in seen:
                 continue
@@ -295,9 +313,7 @@ def fetch_news(
                 date = _parse_date(rec.get("date"))
                 if not date or date < cutoff:
                     continue
-                if require_finance_context and not _has_finance_context(
-                    rec.get("title") or ""
-                ):
+                if require_finance_context and not _in_context(rec.get("title") or "", matched, tax):
                     continue
                 if rec["id"] in seen:
                     continue

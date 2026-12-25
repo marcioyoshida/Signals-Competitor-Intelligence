@@ -2055,6 +2055,9 @@ INDUSTRIES: dict[str, dict[str, str]] = {
     # Securitization & credit — securitizadoras, FIDC/CRI/CRA, receivables registradoras,
     # credit originators (SCDs, retailers/embedded finance). CVM + BCB regulated.
     "securitization": {"display_name": "Securitização & Crédito", "tier": "premium"},
+    # #434: software and online services for tax and bookkeeping (Thomson Reuters/Domínio, Omie,
+    # Qive…). Audit and tax FIRMS stay in "advisory". Not offered yet (NOT_READY_INDUSTRIES).
+    "tax-accounting-tech": {"display_name": "Tecnologia Fiscal e Contábil", "tier": "mid"},
 }
 _PARENT_SECTOR = "financial-services"
 
@@ -2310,8 +2313,10 @@ def news_query_term(
     )
 
 
-def news_terms(table: Any | None = None, *, trusted_only: bool = True) -> list[str]:
-    """Derive news search phrases for tracked entities from the registry.
+def news_terms(table: Any | None = None, *, trusted_only: bool = True,
+               industry: str | None = None) -> list[str]:
+    """Derive news search phrases for tracked entities from the registry (``industry``: only the
+    entities tagged with that slug).
 
     Only *trusted* entities (curated or human-vetted ``news_safe``) are included by
     default — the same gate that lets a bare brand resolve in free-text — so an
@@ -2322,6 +2327,8 @@ def news_terms(table: Any | None = None, *, trusted_only: bool = True) -> list[s
     seen: set[str] = set()
     for e in _scan_type(_table(table), "entity"):
         if not e.get("active", True):
+            continue
+        if industry and industry not in (e.get("industries") or []):
             continue
         # Structured-only entities (news_search=False) are excluded from the news
         # query set — their identity comes from a structured source (fatos_term).

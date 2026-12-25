@@ -83,6 +83,8 @@ ROADMAP: list[Row] = [
         run_source="CVM fatos relevantes", method="IPE", cadence="3×/dia"),
     Row("dou", "Diário Oficial da União", "sinais", "live", lens="dou",
         run_source="Diário Oficial", method="API", cadence="3×/dia"),
+    Row("cgibs", "Comitê Gestor do IBS", "sinais", "live", lens="regulatory",
+        run_source="CGIBS (reforma tributária)", method="scrape + RSS", cadence="3×/dia", issue="434"),
     Row("competitor", "CVM fundos", "sinais", "live", lens="funds",
         run_source="CVM funds", method="CSV", cadence="3×/dia"),
     Row("ofertas", "CVM ofertas", "sinais", "live", lens="ofertas",

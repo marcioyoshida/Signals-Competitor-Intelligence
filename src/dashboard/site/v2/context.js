@@ -994,6 +994,7 @@
     "real-estate-funds": "FIIs", "agri-funds": "FIAGRO", "private-markets": "Private markets",
     "financial-data-analytics": "Dados & analytics", advisory: "Advisory", crypto: "Cripto",
     betting: "Apostas", "closed-pension": "Previdência fechada", securitization: "Securitização",
+    "tax-accounting-tech": "Fiscal e contábil",
   };
   const indLabel = (s) => INDUSTRY_LABELS[s] || s;
 

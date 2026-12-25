@@ -108,6 +108,11 @@ INDUSTRY_TERMS: dict[str, list[str]] = {
     "acquiring": [r"\bmaquininhas\b", r"\bcredenciadoras\b", r"\badquirentes\b"],
     "closed-pension": [r"\bfundos de pensao\b", r"\befpcs\b"],
     "securitization": [r"\bsecuritizadoras\b"],
+    "tax-accounting-tech": [  # #434
+        r"\breforma tributaria\b", r"\bsplit payment\b", r"\bnotas? fisca(?:l|is) eletronicas?\b",
+        r"\bobrigac(?:ao|oes) acessorias?\b", r"\bibs e (?:a |da )?cbs\b", r"\bcbs e (?:o |do )?ibs\b",
+        r"\bsoftwares? (?:fisca(?:l|is)|conta(?:bil|beis))\b",
+    ],
 }
 _INDUSTRY_RE = {k: re.compile("|".join(v)) for k, v in INDUSTRY_TERMS.items()}
 
@@ -125,6 +130,7 @@ INDUSTRY_WORDS: dict[str, str] = {
     "acquiring": "adquirência, maquininhas",
     "closed-pension": "fundos de pensão, previdência fechada",
     "securitization": "securitização",
+    "tax-accounting-tech": "tecnologia fiscal e contábil, software fiscal, reforma tributária, nota fiscal eletrônica",
 }
 
 # Change vocabulary → change type, in priority order (first hit wins).

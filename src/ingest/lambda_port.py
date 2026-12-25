@@ -166,6 +166,7 @@ from src.ingest import (
     cvm_fundos,
     cvm_inf_diario,
     cvm_ipe,
+    cgibs,
     cvm_normas,
     cvm_ofertas,
     ans_igr,
@@ -555,6 +556,18 @@ def _news_slice(context: Any) -> dict[str, Any]:
         except Exception as exc:  # pragma: no cover - best-effort, config still works
             print(f"Warning: registry news terms unavailable, using config: {exc}")
 
+    def _tax_terms() -> list[str]:
+        """#434: the search terms of the tax-software companies (their headlines carry tax words)."""
+        if not os.environ.get("ONCA_ENTITIES_TABLE"):
+            return []
+        try:
+            from src.synth import entity_registry
+
+            return entity_registry.news_terms(industry="tax-accounting-tech")
+        except Exception as exc:  # pragma: no cover - best-effort, only widens the filter
+            print(f"Warning: registry tax terms unavailable: {exc}")
+            return []
+
     def _news_excludes() -> dict[str, list[str]] | None:
         if not os.environ.get("ONCA_ENTITIES_TABLE"):
             return None
@@ -604,6 +617,7 @@ def _news_slice(context: Any) -> dict[str, Any]:
                     # true homonyms. Best-effort — a registry hiccup must not
                     # take the whole news lens down, it only loses the veto.
                     excludes=_news_excludes(),
+                    tax_terms=_tax_terms(),
                     direct_sink=outlet_items,
                 )
         except Exception as exc:  # pragma: no cover - defensive handling for upstream API issues
@@ -668,7 +682,9 @@ def _news_slice(context: Any) -> dict[str, Any]:
 
 
 def _sector_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [r for r in rows if isinstance(r, dict) and r.get("query_kind") == "sector"]
+    # stable sort: headlines of an industry we don't offer yet come last, before the caps (#434)
+    return sorted((r for r in rows if isinstance(r, dict) and r.get("query_kind") == "sector"),
+                  key=registry.spare_slot_only)
 
 
 def _entity_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -753,7 +769,7 @@ def _official_acts(records: list[dict[str, Any]]) -> dict[str, Any]:
 # first in registry order in the pre-C1 layout; this list pins that layout now that more
 # sections are built in the loop.
 _PAYLOAD_ORDER = (
-    "regulatory", "competitor", "ofertas", "dou", "cvm_normas", "sanctions", "cade", "contracts",
+    "regulatory", "competitor", "ofertas", "dou", "cvm_normas", "cgibs", "sanctions", "cade", "contracts",
     "market", "new_entrants", "pix_moves", "juros_moves", "sec_filings", "official_acts",
     "cvm_ofertas_status", "fatos", "news", "macro", "reputation", "bcb_reclamacoes", "ans_igr",
     "consumidor_gov", "inf_diario_moves", "fiagro_moves",
@@ -1284,6 +1300,9 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         # announcements) — the CVM had no normative/enforcement source at all before this.
         "cvm_normas": lambda: federal_acts.annotate(
             cvm_normas.fetch_recent(lookback_days=cvm_normas_lookback)),
+        # #434: the IBS committee's own resolutions and notices (its joint acts come via the DOU)
+        "cgibs": lambda: federal_acts.annotate(
+            cgibs.fetch_recent(lookback_days=P["cgibs"]["lookback_days"])),
         "dou": lambda: (_dou_with_stats(dou.fetch_dou(
                             dou_terms, lookback_days=dou_lookback, topic_terms=dou_topics,
                             topic_organs=dou_topic_organs, max_topic_terms=dou_max_topics,
@@ -1330,6 +1349,11 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         # front so they survive the digest item cap and reach synth.
         new.sort(key=lambda f: not f.get("governance"))
 
+    def _post_dou(records: list[dict[str, Any]], new: list[dict[str, Any]]) -> None:
+        # #434: before the item cap, acts of an industry we don't offer go after everyone else's
+        records.sort(key=registry.spare_slot_only)
+        new.sort(key=registry.spare_slot_only)
+
     def _post_sec(records: list[dict[str, Any]], new: list[dict[str, Any]]) -> None:
         # Metadata first (submissions JSON), then primary-document bodies for the
         # diffed set + a small context sample so digests/corpus carry text not only URLs.
@@ -1352,7 +1376,7 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             except Exception as exc:  # pragma: no cover
                 print(f"Warning: SEC context content fetch failed: {exc}")
 
-    _POST: dict[str, Any] = {"new_entrants": _post_entrants, "fatos": _post_fatos,
+    _POST: dict[str, Any] = {"new_entrants": _post_entrants, "fatos": _post_fatos, "dou": _post_dou,
                              "sec_filings": _post_sec}
     _STORES: dict[str, Any] = {
         "sanctions": lambda recs: ceis_cnep.update_store(recs, _bucket) if _bucket else None,
@@ -1422,6 +1446,7 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     offerings, new_ofertas = loop_results.get("ofertas", ([], []))
     dou_acts, new_dou = loop_results.get("dou", ([], []))
     cvm_normas_acts, new_cvm_normas = loop_results.get("cvm_normas", ([], []))
+    _, new_cgibs = loop_results.get("cgibs", ([], []))
     cade_records, new_cade = loop_results.get("cade", ([], []))
     sanctions_records, new_sanctions = loop_results.get("sanctions", ([], []))
     contracts_records, new_contracts = loop_results.get("contracts", ([], []))
@@ -1964,7 +1989,7 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     # Corpus gets document-like signals only (not numeric Pix/juros/AUM moves).
     _populate_corpus_and_sync(
         new_normativos + new_funds + new_entrants + new_ofertas + new_sec
-        + new_fatos + new_dou + new_cvm_normas + new_ofertas_status
+        + new_fatos + new_dou + new_cvm_normas + new_cgibs + new_ofertas_status
     )
 
     # ADR 021 §H/§F — promote closed decisions (+ officer reference) into the KB (gated).
@@ -1988,7 +2013,7 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         # #198: EVERY new classified official act (medium+), uncapped and compact — the lens
         # sections above keep only items_limit, so the 11th+ act of a busy DOU week (LC 237)
         # never reached synth. Key "acts" (not items/context) so lens consumers ignore it.
-        "official_acts": _official_acts(new_dou + new_cvm_normas + new_normativos),
+        "official_acts": _official_acts(new_dou + new_cvm_normas + new_cgibs + new_normativos),
         "cvm_ofertas_status": {
             "count": len(new_ofertas_status),
             "new_count": len(new_ofertas_status),

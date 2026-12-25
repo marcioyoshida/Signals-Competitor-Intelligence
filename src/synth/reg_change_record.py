@@ -31,6 +31,7 @@ _INDUSTRY_PT = {
     "insurance": "Seguros", "investment-banking": "Banco de investimento",
     "consorcio": "Consórcios", "asset-management": "Gestão de ativos",
     "wealth-management": "Wealth", "real-estate-funds": "FIIs", "agri-funds": "FIAGRO",
+    "tax-accounting-tech": "Tecnologia fiscal e contábil",
 }
 
 

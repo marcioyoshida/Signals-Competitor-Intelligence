@@ -28,7 +28,7 @@ INDUSTRY_SLUGS = frozenset({
     "acquiring", "advisory", "agri-funds", "asset-management", "banking", "betting",
     "consorcio", "crypto", "financial-data-analytics", "fintech", "insurance",
     "investment-banking", "private-markets", "real-estate-funds", "wealth-management",
-    "closed-pension", "securitization",
+    "closed-pension", "securitization", "tax-accounting-tech",
 })
 
 

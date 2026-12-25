@@ -171,6 +171,9 @@ SOURCES: list[SourceSpec] = [
     SourceSpec("cvm_normas", "cvm_normas", items_limit=8, context_limit=12,                  # #194
                state_key="cvm_normas", label="CVM normas/sancionador", seed_if_empty=False,
                params=(Param("lookback_days", "ONCA_CVM_NORMAS_LOOKBACK_DAYS", 30, "int"),)),
+    SourceSpec("cgibs", "regulatory", items_limit=5, context_limit=5,                       # #434
+               state_key="cgibs", label="CGIBS (reforma tributária)",
+               params=(Param("lookback_days", "ONCA_CGIBS_LOOKBACK_DAYS", 30, "int"),)),
     SourceSpec("sanctions", "sanctions", resolution="cnpj", verticals=frozenset({ALL}),     # #60
                integration="store", state_key="ceis_cnep", env_flag="ONCA_CEIS_CNEP",
                label="CEIS/CNEP sanctions"),
@@ -398,6 +401,9 @@ class IndustryTopicSpec:
     news_queries: tuple[str, ...] = ()  # ≤ 3
     vocabulary: tuple[str, ...] = ()
     env_flag: str | None = None        # extra ONCA_* toggle for this industry's DOU phrases
+    # #434: issuers kept for THIS industry's phrases on top of NORMATIVE_ISSUERS (same syntax).
+    # Not in the shared list: Receita acts would then answer "instituições financeiras" too.
+    dou_issuers: tuple[str, ...] = ()
 
 
 #: #195: government consumer-credit programmes (MP 1.393 Desenrola Brasil 3.0, Desenrola
@@ -405,6 +411,10 @@ class IndustryTopicSpec:
 _CREDIT_PROGRAMMES: tuple[str, ...] = (
     "desenrola", "renegociacao de dividas", "credito responsavel", "concessao responsavel de credito",
     "tomadores de credito", "superendividamento")
+
+#: #434: tax withheld when the payment settles. It binds the tax-software makers AND whoever
+#: settles (banks, acquirers, payment institutions). The DOU snippet reads "Split ... Payment".
+_SPLIT_PAYMENT: tuple[str, ...] = ("re:\\bsplit\\W{1,8}payment\\b", "recolhimento na liquidacao financeira")
 
 INDUSTRY_TOPICS: list[IndustryTopicSpec] = [
     IndustryTopicSpec(
@@ -427,7 +437,7 @@ INDUSTRY_TOPICS: list[IndustryTopicSpec] = [
     ),
     IndustryTopicSpec(
         "banking",
-        dou_phrases=("instituições financeiras", "Sistema Financeiro Nacional"),
+        dou_phrases=("instituições financeiras", "Sistema Financeiro Nacional", "split payment"),
         # Tuned live 2026-09-27 (the prior pair yielded 0 kept headlines in 30 days: CMN
         # headlines never name the sector, and the gate is right to drop them).
         # These three return Brazilian bank-rule news: BC deadlines/accounting rules, the
@@ -444,17 +454,17 @@ INDUSTRY_TOPICS: list[IndustryTopicSpec] = [
                     # NOT "CMN": the council rules for every FS industry, so naming it says nothing
                     # about WHICH industry an act touches (a CMN FIDC rule is not a banking act).
                     "depositos a vista", "recolhimento compulsorio", "compulsorio*", "febraban",
-                    "open finance", "basileia") + _CREDIT_PROGRAMMES,
+                    "open finance", "basileia") + _CREDIT_PROGRAMMES + _SPLIT_PAYMENT,
     ),
     IndustryTopicSpec(
         "fintech",
-        dou_phrases=("instituições de pagamento", "arranjos de pagamento"),
+        dou_phrases=("instituições de pagamento", "arranjos de pagamento", "split payment"),
         news_queries=("Pix Banco Central nova regra", "fintechs regulação",
                       "instituições de pagamento Banco Central"),
         vocabulary=("instituic* de pagamento", "arranjo* de pagamento", "transac* de pagamento",
                     "conta* de pagamento", "iniciador* de pagamento", "moeda eletronica", "fintech*",
                     "pix", "sociedade* de credito direto", "sociedade* de emprestimo entre pessoas",
-                    "banking as a service", "baas") + _CREDIT_PROGRAMMES,
+                    "banking as a service", "baas") + _CREDIT_PROGRAMMES + _SPLIT_PAYMENT,
     ),
     IndustryTopicSpec(
         "insurance",
@@ -553,10 +563,11 @@ INDUSTRY_TOPICS: list[IndustryTopicSpec] = [
         # credenciadoras (maquininhas). NOT bare "credenciadora": in the DOU it is overwhelmingly
         # an accreditation body (health, education, inspection) — 75/75 non-FS hits, live.
         "acquiring",
+        dou_phrases=("split payment",),  # #434
         news_queries=("credenciadoras maquininhas Banco Central",),
         vocabulary=("credenciadora* de cart*", "credenciador* de estabelecimento*",
                     "instituic* de pagamento credenciador*", "subcredenciador*", "adquirencia",
-                    "maquininha*", "credenciadoras de pagamento*"),
+                    "maquininha*", "credenciadoras de pagamento*") + _SPLIT_PAYMENT,
     ),
     IndustryTopicSpec(
         # consultoria de valores mobiliários (CVM Res. 19) — cvm_participantes "consultores"
@@ -587,6 +598,39 @@ INDUSTRY_TOPICS: list[IndustryTopicSpec] = [
                     "infraestrutura* do mercado financeiro", "infraestrutura* de mercado financeiro",
                     "bolsa* de valores", "depositario central", "central depositaria",
                     "gestor* de banco* de dados", "biro* de credito", "bureau* de credito"),
+    ),
+    IndustryTopicSpec(
+        # #434 — software and online services for tax and bookkeeping. Phrases measured live
+        # 2026-12-25 (60 days): "Imposto sobre Bens e Serviços" 50 results (every RFB/CGIBS joint
+        # act, LC 241/242), "documentos fiscais eletrônicos" 11, "Conselho Federal de
+        # Contabilidade" 42 (12 are its DO1 rules), "split payment" 5. Rejected: "reforma
+        # tributária" (70, tenders and courses), "Escrituração Digital" (per-company acts),
+        # "Convênio ICMS" (40, state tax benefits), "Ajuste SINIEF" (13, routine COTEPE acts).
+        "tax-accounting-tech",
+        dou_phrases=("Imposto sobre Bens e Serviços", "split payment", "documentos fiscais eletrônicos",
+                     "Conselho Federal de Contabilidade"),
+        # 14 days, live: 15 and 15 headlines; "nota fiscal eletrônica empresas" gave 1 and was dropped.
+        news_queries=("reforma tributária IBS CBS", "split payment"),
+        # NOT bare "IBS"/"CBS" (a syndrome, a TV network), nor the Receita's own name: its DO1 is
+        # mostly per-company acts.
+        vocabulary=("reforma tributaria", "imposto sobre bens e servicos", "contribuicao social sobre bens e servicos",
+                    "imposto seletivo", "cgibs", "comite gestor do ibs",
+                    "re:\\bibs\\b.{0,12}\\bcbs\\b", "re:\\bcbs\\b.{0,12}\\bibs\\b",
+                    "documento* fisca* eletronico*", "nota* fisca* eletronica*",
+                    "nota* fisca* de servico* eletronica*", "nfs-e", "nf-e", "obrigac* acessoria* tributaria*",
+                    "software* fisca*", "software* conta*", "escrituracao contabil digital",
+                    "escrituracao fiscal digital", "conselho federal de contabilidade",
+                    "norma* brasileira* de contabilidade") + _SPLIT_PAYMENT,
+        # "X$" = exactly this organ: the Receita's regional offices and per-company acts stay out.
+        dou_issuers=(
+            "Ministério da Fazenda/Secretaria Especial da Receita Federal do Brasil$@DO1:Ato,Instrução Normativa",
+            "Subsecretaria de Fiscalização@DO1:Ato",
+            "Subsecretaria de Arrecadação, Cadastros e Atendimento@DO1:Ato",
+            "Subsecretaria de Administração Aduaneira@DO1:Ato",
+            "Conselho Nacional de Política Fazendária@DO1:Ato Normativo",
+            "Comitê Gestor do Simples Nacional@DO1:Resolução",
+            "Conselho Federal de Contabilidade@DO1:Resolução,Norma",
+        ),
     ),
 ]
 
@@ -629,6 +673,18 @@ TOPICS: dict[str, IndustryTopicSpec] = {t.industry: t for t in INDUSTRY_TOPICS}
 MAX_NEWS_QUERIES_PER_INDUSTRY = 3
 
 
+#: #434: industries we already ingest but do not offer yet. Each run has a fixed number of slots (10
+#: new DOU acts, 80 sector headlines, 30 cards), so what concerns ONLY these takes the spare ones and
+#: never displaces a customer's sector. Remove the slug here (and in NOT_READY_INDUSTRIES) to offer it.
+NOT_OFFERED: frozenset[str] = frozenset({"tax-accounting-tech"})
+
+
+def spare_slot_only(rec: dict[str, Any]) -> bool:
+    """True for a record that names no tracked company and whose industries are all NOT_OFFERED."""
+    inds = set(rec.get("industries") or [])
+    return bool(inds) and inds <= NOT_OFFERED and not rec.get("company")
+
+
 def _topics_for(vertical: str | None) -> list[IndustryTopicSpec]:
     """Topic specs in scope for ``vertical`` (None / FS = every declared industry)."""
     scope = vertical_industries(vertical) if vertical else None
@@ -651,8 +707,13 @@ def dou_topic_terms(vertical: str | None = None,
 
 
 def dou_topic_organs(vertical: str | None = None) -> dict[str, list[str]]:
-    """{DOU phrase: organ scopes} — every topic phrase is scoped to NORMATIVE_ISSUERS."""
-    return {p: list(NORMATIVE_ISSUERS) for p in dou_topic_terms(vertical)}
+    """{DOU phrase: organ scopes} — every topic phrase is scoped to NORMATIVE_ISSUERS, plus the
+    ``dou_issuers`` of the industries that declare it (#434)."""
+    out = {p: list(NORMATIVE_ISSUERS) for p in dou_topic_terms(vertical)}
+    for t in _topics_for(vertical):
+        for p in t.dou_phrases:
+            out[p] += [i for i in t.dou_issuers if i not in out[p]]
+    return out
 
 
 def news_topic_queries(vertical: str | None = None) -> dict[str, list[str]]:

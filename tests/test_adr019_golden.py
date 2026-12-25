@@ -146,6 +146,7 @@ def _run(monkeypatch, env: dict[str, str] | None = None, after=None):
     S(lp.cvm_ofertas, "fetch_recent", rec("ofertas.fetch", _recs("of", 3, issuer="Issuer", issuer_cnpj="33333333000100")))
     S(lp.cvm_ofertas, "update_status_changes", rec("ofertas.status", lambda offerings, bucket: _recs("ofs", 1)))
     S(lp.cvm_normas, "fetch_recent", rec("cvm_normas.fetch", _recs("cvmn", 2)))
+    S(lp.cgibs, "fetch_recent", rec("cgibs.fetch", _recs("cgibs", 2)))  # #434
     S(lp.dou, "fetch_dou", rec("dou.fetch", _recs("dou", 3)))
     S(lp.cade, "fetch_atos", rec("cade.fetch", _recs("cade", 2)))
     S(lp.cade, "map_to_entities", rec("cade.map", lambda rows, resolver=None: rows))

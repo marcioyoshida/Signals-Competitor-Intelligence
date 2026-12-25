@@ -105,6 +105,9 @@ FULL_TEXT_ORGANS = (
 FULL_TEXT_DO1_ORGANS = ("Secretaria de Prêmios e Apostas",)
 # #189: an act kept by a doc-type-scoped issuer ("organ@DO1:Resolução") is a sector RULE and is
 # fetched in full as well (flagged ``normative`` in fetch_dou).
+FULL_TEXT_LAST_ORGANS = ("Receita Federal do Brasil", "Subsecretaria de Arrecadação, Cadastros e Atendimento",
+                         "Conselho Nacional de Política Fazendária", "Comitê Gestor do Simples Nacional",
+                         "Conselho Federal de Contabilidade")  # #434
 FULL_TEXT_MAX_PER_RUN = 30
 _PRIMARY_ORGANS = ("Atos do Poder Executivo", "Atos do Poder Legislativo", "Atos do Congresso Nacional")
 # #191: the in.gov.br search returns 20 results unless ``delta`` asks for more; 75 is the
@@ -449,6 +452,8 @@ def _attach_full_text(recs: list[dict[str, Any]], fetch_act: Callable[[str], str
         do1 = str(r.get("section") or "").upper().startswith("DO1")
         if _organ_in_scope(org, _PRIMARY_ORGANS):
             return 0          # MPs, Decretos, Leis: the acts everything else cites
+        if do1 and _organ_in_scope(org, FULL_TEXT_LAST_ORGANS):
+            return 3          # #434 tax and accounting acts: many, so after every other sector's
         if r.get("normative") or _organ_in_scope(org, FULL_TEXT_ORGANS):
             return 1          # sector rules (#189), CMN, Portarias MF, Presidência despachos
         if do1 and _organ_in_scope(org, FULL_TEXT_DO1_ORGANS):

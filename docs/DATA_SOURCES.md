@@ -285,6 +285,7 @@ no rows; do not describe it as a live source in the product or in docs.
 | BCB soundness (capital) | `bcb_soundness.py` | on | also has its own monthly Lambda — see below |
 | CVM funds (RCVM 175) | `cvm_fundos.py` | on | `detect_new` |
 | CVM ofertas distribuição | `cvm_ofertas.py` | on | `detect_new` (seeded) |
+| CGIBS (IBS committee) | `cgibs.py` | on | resolutions + notices; `detect_new` (seeded), #434 |
 | CVM Informe Diário | `cvm_inf_diario.py` | on | `detect_moves` (PL) |
 | CVM FIAGRO | `cvm_fiagro.py` | on | agri-funds vertical |
 | CVM FII | `cvm_fii.py` | on | real-estate funds |
@@ -305,6 +306,21 @@ no rows; do not describe it as a live source in the product or in docs.
 | consumidor.gov.br | `consumidor_gov.py` | **off** | default-off **and source host is dead** (#63) |
 | Reclame Aqui | `reclame_aqui.py` | **off** | built but parked — no authorized feed |
 | Search expansion | `search_expansion.py` | on | `ONCA_SEARCH_EXPANSION=true` |
+
+**Tax and accounting sources (#434).** Terms and robots.txt read on 2026-12-25, before connecting.
+The industry `tax-accounting-tech` is ingested but not offered (`NOT_READY_INDUSTRIES`), and its items
+take only the slots other industries leave free (`registry.NOT_OFFERED`).
+
+| Source | Decision | Why |
+|---|---|---|
+| CGIBS (`cgibs.gov.br`) | **on** — `cgibs.py`, resolutions page + RSS | robots.txt `Allow: /`; its terms put no limit on access or reuse. Its own resolutions are published only there |
+| Diário Oficial | **on** — `dou.py`, 4 phrases (`registry.INDUSTRY_TOPICS`) | same reader. Carries the RFB/CGIBS joint acts, CONFAZ, CGSN and CFC rules |
+| Google News | **on** — 2 topic searches + one term per company | same reader |
+| CONFAZ site | not connected | no terms of its own; its acts run in the Diário Oficial |
+| CFC site | not connected | robots.txt allows, but its terms page was unavailable; its rules run in the Diário Oficial |
+| JOTA | **denied** | terms forbid robots monitoring or copying content, and AI use; licence is non-commercial |
+| Receita Federal (`www.gov.br`) | **denied** | the portal's terms forbid robots |
+| Portal Contábeis | **denied** | robots.txt restricts AI crawlers |
 
 ### Ingest Lambda — news branch (`lambda_port`, `mode=news`)
 

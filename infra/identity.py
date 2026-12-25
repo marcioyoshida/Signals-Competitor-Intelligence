@@ -32,6 +32,8 @@ from typing import Any
 # already uses for ENTRY_INDUSTRIES). Coarse for now — one group per
 # industry, not yet per officer-within-industry (e.g. a future
 # "banking-cso" group); that finer split is a later increment.
+# tax-accounting-tech (#434) has no group on purpose: it is not offered yet, and without the group
+# nobody can be granted it by accident. Add it here when the owner offers the industry.
 INDUSTRY_GROUPS = (
     "banking", "investment-banking", "insurance", "asset-management",
     "wealth-management", "private-markets", "fintech",

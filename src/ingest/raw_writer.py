@@ -19,7 +19,7 @@ def _document_text(doc: dict[str, Any]) -> str:
         # ADR 005 §3 private-S3 lens (src/ingest/tenant_s3.py) — the document's
         # own text, already extracted; nothing to reshape.
         return doc.get("text") or ""
-    if doc.get("kind") == "regulatory" and doc.get("source") in ("DOU", "CVM"):
+    if doc.get("kind") == "regulatory" and doc.get("source") in ("DOU", "CVM", "CGIBS"):
         # #173/#174: DOU acts carry title/organ/section and (for sector-wide normative acts)
         # the FULL act text — the old number/subject template wrote "Despacho N° None" + the
         # title, so the KB could never quote an act's content. #194: CVM legislação/notícias
