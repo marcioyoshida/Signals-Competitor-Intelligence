@@ -115,7 +115,7 @@ def _ev(path, body=None, claims=None, method="POST"):
 
 def test_api_subscribe_is_owner_scoped_and_pending_returns_only_a_count(monkeypatch):
     t = _T()
-    monkeypatch.setattr(push, "modules_for", lambda tenant, groups: ["banking"])
+    monkeypatch.setattr(push, "modules_for", lambda tenant, groups, **k: ["banking"])
     sub = {"subscription": {"endpoint": "https://push.example/z"}, "officer": "cro"}
     assert push.api_handler(_ev("/api/me/push/subscribe", sub), None, table=t)["statusCode"] == 403
     r = push.api_handler(_ev("/api/me/push/subscribe", sub, {"sub": "u1", "custom:tenant": "t1"}), None, table=t)
@@ -131,7 +131,7 @@ def test_api_subscribe_is_owner_scoped_and_pending_returns_only_a_count(monkeypa
 
 
 def test_subscribe_without_entitlement_is_refused(monkeypatch):
-    monkeypatch.setattr(push, "modules_for", lambda tenant, groups: [])
+    monkeypatch.setattr(push, "modules_for", lambda tenant, groups, **k: [])
     r = push.api_handler(_ev("/api/me/push/subscribe", {"endpoint": "https://p.example/1"}, {"sub": "u"}), None, table=_T())
     assert r["statusCode"] == 403
 

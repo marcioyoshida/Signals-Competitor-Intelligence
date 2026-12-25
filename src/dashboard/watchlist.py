@@ -1,7 +1,8 @@
-"""Per-tenant watchlist, score weights and alert preferences (#302, ADR 001 step 6 §3).
+"""Watchlist, score weights and alert preferences (#302, ADR 001 step 6 §3; per person since #419).
 
-A tenant says "these are my competitors". The list is stored on its ``onca-tenant-config`` row next
-to the entitlement and is applied at read time to that tenant's own scoped feed:
+A person says "these are my competitors". The list is stored per login (``person_prefs``), falls
+back to the organisation's default on its ``onca-tenant-config`` row, and is applied at read time
+to that person's own scoped feed:
 
 * **Ranking:** watched entities come first in ``entities``. Each feed card gets a ``rank_score``
   (``threat_score`` × lens weight × watchlist boost) and the feed is ordered by it. The displayed
@@ -14,8 +15,8 @@ to the entitlement and is applied at read time to that tenant's own scoped feed:
 **A watchlist never widens entitlement.** On write, every id must be a registry entity inside the
 tenant's licensed modules (directly or through its ADR 017 parent). On read, ids outside today's
 scoped feed are dropped, so a lapsed module silently retires its watched entities.
-A watchlist is tenant data: it lives on the tenant's row and in its own ``/api/feed`` response,
-never in the shared ``feed.json``.
+A watchlist is personal data: it reaches only that person's own ``/api/feed`` response, never a
+colleague's and never the shared ``feed.json``.
 """
 from __future__ import annotations
 
@@ -34,7 +35,7 @@ _ID = re.compile(r"^[a-z0-9][a-z0-9_.\-]{0,79}$")
 _LENS = re.compile(r"^[a-z][a-z0-9_]{1,39}$")
 
 
-def clean_watchlist(ids: Any) -> list[str]:
+def clean_watchlist(ids: Any, limit: int = WATCHLIST_MAX) -> list[str]:
     """Deduplicated, order-kept entity ids. Raises ValueError on a bad id or more than the cap."""
     if ids is None:
         return []
@@ -47,8 +48,8 @@ def clean_watchlist(ids: Any) -> list[str]:
             raise ValueError(f"invalid entity id {raw!r}")
         if eid not in out:
             out.append(eid)
-    if len(out) > WATCHLIST_MAX:
-        raise ValueError(f"watchlist holds at most {WATCHLIST_MAX} entities")
+    if len(out) > limit:
+        raise ValueError(f"watchlist holds at most {limit} entities")
     return out
 
 

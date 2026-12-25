@@ -33,7 +33,7 @@ def test_exec_view_state_lives_in_the_hash():
     assert 'writeHash({ view: a.getAttribute("data-view") })' in EXEC
     assert "writeHash({ sector: e.target.value })" in EXEC
     assert 'window.addEventListener("hashchange", applyHash);' in EXEC
-    assert "OFFICER = hashOfficer() || OFFICER;" in EXEC
+    assert "OFFICER = heldOfficer(hashOfficer() || OFFICER);" in EXEC
 
 
 def test_ask_button_uses_on_primary_and_touch_targets_are_44px():
@@ -65,7 +65,7 @@ def test_app_mode_shows_no_purchase_call_to_action():
     assert "${APP ? PLAN_NOTE : `Assine para voltar a ver ${esc(ctxLabel)}.`}" in CTX      # lapsed gate
     assert "const ctas = APP ? (mods.some((m) => bandOf(m))" in CTX                       # entry board
     assert "${band && !APP ? `<a class=\"btn btn--primary\"" in CTX                       # segment gate
-    assert 'if (Ctx.inApp()) return "";   // #258' in EXEC                                 # ?assinar
+    assert 'if (Ctx.inApp() || isInd()) return "";   // #258' in EXEC                                 # ?assinar
     assert "if (Ctx.inApp()) { Ctx.shareViaShell(url); return; }" in EXEC                  # share sheet
     ne = (SITE / "v2" / "newentry" / "index.html").read_text(encoding="utf-8")
     assert "const links = C.inApp()" in ne

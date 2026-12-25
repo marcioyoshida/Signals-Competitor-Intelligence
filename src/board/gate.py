@@ -18,6 +18,8 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from src.dashboard.tenant_config import is_individual_id
+
 DEFAULT_TOKEN_CAP = 400_000
 MAX_TOKEN_CAP = 2_000_000
 
@@ -47,6 +49,8 @@ def decide(tenant: str | None, *, config: Callable[[str], dict[str, Any] | None]
     A lookup that raises is a refusal: fail closed."""
     if not tenant:
         return Decision(False, "no_tenant")
+    if is_individual_id(tenant):          # #419: not in the free plan, whatever a flag says
+        return Decision(False, "individual_plan")
     try:
         cfg = config(tenant)
         row = raw_row(tenant) or {}

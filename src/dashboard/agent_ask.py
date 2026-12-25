@@ -2271,6 +2271,11 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     if identity is None and not origin_secret_ok(event):
         return _resp(403, {"error": "forbidden"})
 
+    from src.dashboard.tenant_config import is_individual_id
+
+    if identity is not None and is_individual_id(identity.tenant):   # #419: before any model cost
+        return _resp(403, {"refused": True, "reason": "individual-plan", "citations": [],
+                           "answer": "Perguntar à Onça não faz parte da conta individual."})
     body = _body(event)
     if body is None:
         return _resp(400, {"error": "invalid JSON body"})

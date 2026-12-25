@@ -84,6 +84,8 @@ WATCHLIST_CONFIG = REPO_ROOT / "config" / "watchlist.yaml"
 DASH_USER_PARAM = "/onca/dashboard/basic-auth-user"
 DASH_PASS_PARAM = "/onca/dashboard/basic-auth-pass"
 OPERATOR_SECRET_PARAM = "/onca/dashboard/operator-secret"
+#: #419: per-person preferences and individual accounts (see _person_prefs).
+PERSON_PREFS_LIVE = False
 
 
 def dashboard_credentials() -> tuple[str, str]:
@@ -207,6 +209,25 @@ class OncaPrototypeStack(Stack):
             ),
         )
         CfnOutput(self, "TenantConfigTable", value=tenant_config_table.table_name)
+
+        # #419: watchlist, weights and alert choices per PERSON (src/dashboard/person_prefs.py):
+        # login (sub) + account. Personal data: no point-in-time copies, so a deletion is final.
+        person_prefs_table = dynamodb.Table(
+            self,
+            "OncaPersonPrefs",
+            partition_key=dynamodb.Attribute(name="sub", type=dynamodb.AttributeType.STRING),
+            sort_key=dynamodb.Attribute(name="tenant_id", type=dynamodb.AttributeType.STRING),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            removal_policy=RemovalPolicy.RETAIN,
+        )
+
+        # THE SWITCH of #419. Off: preferences stay on the organisation's row, as before, and no
+        # individual can be invited (invites.issue). It goes on in the SAME deploy that publishes
+        # the privacy policy and terms describing it, after the owner approves the text.
+        def _person_prefs(fn: lambda_.Function, *actions: str) -> None:
+            person_prefs_table.grant(fn, *actions)
+            if PERSON_PREFS_LIVE:
+                fn.add_environment("ONCA_PERSON_PREFS_TABLE", person_prefs_table.table_name)
 
         # Agentic API keys (ADR: storefront/docs/adr-agentic-api-billing.md, pilot
         # docs/2026-09-13-adr025-adr025-agentic-api-billing.md). PK is the sha256 of the
@@ -2706,6 +2727,8 @@ class OncaPrototypeStack(Stack):
             actions=["s3:GetObject"],
             resources=[digests_bucket.arn_for_objects("risk/early_warning/latest.json")]))
         site_bucket.grant_read(feed_api_fn)  # reads feed.json
+        # #419: the caller's own row by its full key; no Query or Scan, so it can't list people
+        _person_prefs(feed_api_fn, "dynamodb:GetItem")
         tenant_config_table.grant_read_data(feed_api_fn)  # tenant → modules
 
         # --- Phase C increment 2: authenticated API path (API Gateway HTTP API +
@@ -2857,6 +2880,7 @@ class OncaPrototypeStack(Stack):
             memory_size=1024,
             environment={**_push_env, "ONCA_SITE_BUCKET": site_bucket.bucket_name},
         )
+        _person_prefs(push_notifier_fn, "dynamodb:GetItem")   # #419
         for _fn in (push_api_fn, push_notifier_fn):
             push_table.grant_read_write_data(_fn)
             tenant_config_table.grant_read_data(_fn)   # subscriber scope = /api/feed's scope
@@ -2886,6 +2910,7 @@ class OncaPrototypeStack(Stack):
         # SendRawEmail (List-Unsubscribe headers) is already on feed_fn's role.
         feed_fn.add_environment("ONCA_PUSH_TABLE", push_table.table_name)
         feed_fn.add_environment("ONCA_TENANT_CONFIG_TABLE", tenant_config_table.table_name)
+        _person_prefs(feed_fn, "dynamodb:GetItem")   # #419 weekly e-mail
         feed_fn.add_environment("ONCA_CARD_BRIEF", "1")   # #417: switch together with OncaSynthesisLambda
         feed_fn.add_environment("ONCA_SECTOR_DIGEST", "true")
         push_table.grant_read_write_data(feed_fn)   # #167 counters (read) + digest tokens/last_sent
@@ -3200,6 +3225,8 @@ class OncaPrototypeStack(Stack):
                            ("ONCA_API_KEYS_TABLE", api_keys_table)):  # #252: forget a key's creator
             act_fn.add_environment(_env, _tbl.table_name)
             _tbl.grant_read_write_data(act_fn)
+        _person_prefs(act_fn, "dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:Query",
+                      "dynamodb:DeleteItem")   # #419: save one's own, delete all of one's own
         if google_idp:
             act_fn.add_environment("ONCA_FEDERATED_MAP_TABLE", federated_map_table.table_name)
             federated_map_table.grant_read_write_data(act_fn)

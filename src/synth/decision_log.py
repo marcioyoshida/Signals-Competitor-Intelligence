@@ -454,6 +454,39 @@ def list_decisions(
     return out
 
 
+def move_decisions(frm: str, to: str, *, actor: str, modules: list[str],
+                   table: Any | None = None) -> dict[str, int]:
+    """#419: a person joining a company takes THEIR OWN decisions along, having said so. Only rows
+    of account ``frm`` made by ``actor`` move, and only those in a sector the company licenses
+    (or with no sector); the rest stay where they were. An item a colleague already closed stays
+    closed by the colleague's decision; the moved one is kept as history."""
+    keep = {str(m).strip().lower() for m in modules or []}
+    out = {"moved": 0, "outside": 0, "failed": 0}
+    t = _table(table)
+    for d in list_tenant_decisions(frm, table=t):
+        if d.get("actor") != actor:
+            continue
+        ind = str(d.get("industry") or "").strip().lower()
+        if ind and ind != "__all__" and ind not in keep:
+            out["outside"] += 1
+            continue
+        try:
+            t.update_item(Key={"pk": d["pk"]},
+                          UpdateExpression="SET tenant = :n, dec_tenant = :n, moved_from = :f, moved_at = :t",
+                          ConditionExpression="dec_tenant = :f AND actor = :a",
+                          ExpressionAttributeValues={":n": to, ":f": frm, ":a": actor, ":t": _er._now_iso()})
+            if is_closing(d):
+                try:
+                    _claim(t, to, d)
+                except AlreadyDecided:
+                    pass
+            out["moved"] += 1
+        except Exception as exc:
+            print(f"Warning: a decision did not move: {type(exc).__name__}")
+            out["failed"] += 1
+    return out
+
+
 def list_tenant_decisions(tenant: str, *, table_name: str | None = None,
                           table: Any | None = None) -> list[dict[str, Any]]:
     """#424: ONE tenant's decisions, newest first, from the sparse tenant index. The feed API may

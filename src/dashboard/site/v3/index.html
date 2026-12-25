@@ -694,6 +694,21 @@
   .wl .acts { display:flex; flex-direction:column; gap:var(--s2); }
   .wl .acts .btn { justify-content:center; min-height:46px; font-size:var(--fs-sm); }
   .wl .msg { margin:0; } .wl .msg:empty { display:none; } .wl .msg.err { color:var(--t-crit); }
+  /* #419 individual account: one board and one sector, no Ask, no Conselho. The server sends none
+     of it (scope_feed_for_individual); this only removes the doors. */
+  body.is-ind #officerTabs, body.is-ind #askPanel, body.is-ind #viewTabs a[data-view="conselho"],
+  body.is-ind .selwrap { display:none; }
+  @media (max-width:760px) { body.is-ind { --tabbar-h:0px; } }
+  .join fieldset { border:0; margin:0; padding:0; display:flex; flex-direction:column; gap:var(--s2); }
+  .join legend { font-weight:600; padding:0; margin-bottom:var(--s2); }
+  .join input[type=text] { width:100%; box-sizing:border-box; min-height:46px; background:var(--surface-2); color:var(--ink);
+    font:16px/1.4 var(--mono, monospace); border:1px solid var(--border); border-radius:var(--r-sm); padding:0 var(--s3); }
+  .join input[type=text]:focus { outline:none; border-color:var(--primary); box-shadow:var(--focus); }
+  .join .join-o { display:flex; gap:var(--s3); align-items:flex-start; min-height:44px; font-weight:400; padding:var(--s3);
+    border:1px solid var(--border); border-radius:var(--r-sm); cursor:pointer; }
+  .join .join-o:has(input:checked) { border-color:var(--primary); background:var(--primary-weak); }
+  .join-o input { width:20px; height:20px; margin-top:2px; accent-color:var(--primary); flex:none; }
+  .join-o b { display:block; }
   /* #348 BYOK: the organisation's own model (Modelo próprio) */
   .bk { display:flex; flex-direction:column; gap:var(--s3); font-size:var(--fs-sm); line-height:1.5; }
   .bk label, .bk .lbl { font-weight:600; }
@@ -1073,6 +1088,9 @@ function hashOfficer() {
   }
   return null;
 }
+// #419: the boards this account holds, as the server sent them (five for a company, one for an individual)
+function isInd() { return !!(DATA && DATA.individual); }
+function heldOfficer(o) { const h = (EX && EX.officers) || []; return !h.length || h.indexOf(o) >= 0 ? o : h[0]; }
 function hashView() {
   const t = hashTokens().find(x => x === "painel" || x === "conselho" || x.indexOf("hoje") === 0);
   return t ? (t === "painel" || t === "conselho" ? t : "hoje") : null;
@@ -1116,8 +1134,9 @@ window.addEventListener("online", syncOnline); window.addEventListener("offline"
 document.getElementById("sectorSel").addEventListener("change", (e) => { writeHash({ sector: e.target.value }); });
 function applyHash(ev) {
   if (ev && ev.type === "hashchange" && navOnlyChange()) return;   // tile jump: no re-render
-  const v = hashView(); if (v && VIEW !== v) setView(v);
-  const o = hashOfficer(); if (o) OFFICER = o;
+  let v = hashView(); if (v === "conselho" && isInd()) v = "hoje";   // #419
+  if (v && VIEW !== v) setView(v);
+  const o = hashOfficer(); if (o) OFFICER = heldOfficer(o);
   SECTOR = activeSector();
   const sel = document.getElementById("sectorSel");
   if (sel.value !== SECTOR) sel.value = SECTOR;
@@ -1276,7 +1295,7 @@ function signInMethod(c) {
   catch (e) { idp = String(((c.identities || [])[0] || {}).providerName || ""); }
   return /apple/i.test(idp) ? "Apple" : /google/i.test(idp) ? "Google" : idp ? idp : "e-mail e senha";
 }
-const TIER_LABEL = { saas: "SaaS · por setor", entry: "Entry", group: "Acesso por grupo", sovereign: "Sovereign" };
+const TIER_LABEL = { saas: "SaaS · por setor", entry: "Entry", group: "Acesso por grupo", sovereign: "Sovereign", individual: "Individual · gratuita" };
 function scopeSummary() {
   const n = (LICENSED || []).length;
   if (!DATA || !DATA.as_of) return "";
@@ -1314,16 +1333,18 @@ function openAccount() {
     `<div class="acct-hd"><span class="av" aria-hidden="true">${U.esc(email.charAt(0))}</span><div style="min-width:0">` +
       `<div class="em">${U.esc(email)}</div><div class="how">Entrou com ${U.esc(signInMethod(c))}</div></div></div>` +
     `<dl class="kv">` +
-      `<dt>Plano</dt><dd>${U.esc(plan)}</dd>` +
+      `<dt>${isInd() ? "Conta" : "Plano"}</dt><dd>${U.esc(plan)}</dd>` +
+      (isInd() ? `<dt>Painel</dt><dd>${U.esc((OFFICERS[OFFICER] || {}).label || "")}</dd>` : "") +
       `<dt>Dados</dt><dd>${D.as_of ? `de ${U.esc(U.fmtDate(D.as_of))}${asOfAge() >= 2 ? ` <span class="asof--stale">· há ${asOfAge()} dias</span>` : ""} · atualização diária` : "—"}</dd>` +
       (tenant ? `<dt>ID da conta</dt><dd class="mono">${U.esc(tenant)}</dd>` : "") +
     `</dl>` +
     `<div class="dsec-h">${U.esc(scopeSummary() || "Setores")}</div>` +
     (secs ? `<div class="acct-secs">${secs}</div>` : `<p class="hd-note">Nenhum setor licenciado para esta conta.</p>`) +
-    (Ctx.inApp() ? `<p class="hd-note" style="margin-top:var(--s4)">${U.esc(Ctx.PLAN_NOTE)}</p>` : "") +
+    (Ctx.inApp() && !isInd() ? `<p class="hd-note" style="margin-top:var(--s4)">${U.esc(Ctx.PLAN_NOTE)}</p>` : "") +
     `<div class="acct-acts">` +
       (canWatch() ? `<button class="btn" type="button" id="acctWl">Meus concorrentes${(D.watchlist || []).length ? ` (${D.watchlist.length})` : ""}</button>` : "") +
-      (canWatch() ? `<button class="btn" type="button" id="acctModel">Modelo próprio (IA)</button>` : "") +
+      (canWatch() && !isInd() ? `<button class="btn" type="button" id="acctModel">Modelo próprio (IA)</button>` : "") +
+      (isInd() ? `<button class="btn" type="button" id="acctJoin">Passar para a conta da empresa…</button>` : "") +
       (Ctx.inApp() ? "" : `<button class="btn" type="button" id="acctTheme">Alternar tema claro/escuro</button>`) +
       `<a class="btn" href="/docs/privacy.html">Política de privacidade</a>` +
       `<button class="btn btn--reject" type="button" id="acctOut">Sair desta conta</button></div>` +
@@ -1333,6 +1354,7 @@ function openAccount() {
   const del = document.getElementById("acctDel"); if (del) del.onclick = openDeleteAccount;
   const wlb = document.getElementById("acctWl"); if (wlb) wlb.onclick = openWatchlist;
   const mdb = document.getElementById("acctModel"); if (mdb) mdb.onclick = openOwnModel;
+  const jnb = document.getElementById("acctJoin"); if (jnb) jnb.onclick = openJoinCompany;
   openDrawer(null);
 }
 // --- #348 BYOK: the organisation's own model (ADR 031, #345) ----------------------------------
@@ -1486,12 +1508,12 @@ function openDeleteAccount() {
       `<div><b>Apagamos agora:</b><ul>` +
         `<li>o seu acesso${email ? ` (${U.esc(email)})` : ""} e todas as sessões abertas, inclusive no app;</li>` +
         `<li>as decisões que você registrou e o seu histórico de uso;</li>` +
-        `<li>os alertas no celular e o resumo semanal por e-mail;</li>` +
+        `<li>${DATA.watchlist_personal ? "a sua lista de concorrentes, " : ""}os alertas no celular e o resumo semanal por e-mail;</li>` +
         `<li>os relatos enviados pelo chat e os apps de IA conectados (MCP).</li></ul></div>` +
-      `<div><b>Fica com a sua organização:</b><ul>` +
+      (isInd() ? "" : `<div><b>Fica com a sua organização:</b><ul>` +
         `<li>os setores contratados, a configuração e os demais usuários — eles são do contrato.</li>` +
         `<li>Se você é o único usuário de uma conta Entry individual, ela é encerrada junto (o teste termina; nada é cobrado). ` +
-        `Com uma assinatura ativa, encerre-a antes.</li></ul></div>` +
+        `Com uma assinatura ativa, encerre-a antes.</li></ul></div>`) +
       `<label for="delWord">Para confirmar, digite ${DELETE_WORD}</label>` +
       `<input id="delWord" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">` +
       `<p class="msg" id="delMsg" role="status" aria-live="polite"></p>` +
@@ -1522,15 +1544,66 @@ function openDeleteAccount() {
   };
   word.focus();
 }
-// --- #302 Meus concorrentes: the organisation's watchlist ----------------------------------------
+// --- #419 individual account → the company that sent an invitation ------------------------------
+// Neither answer is preselected: decisions become the company's record only if the person says so.
+function openJoinCompany() {
+  if (!isInd()) return;
+  const opt = (v, t, d) => `<label class="join-o"><input type="radio" name="joinCarry" value="${v}">` +
+    `<span><b>${t}</b><span class="hd-note">${d}</span></span></label>`;
+  document.getElementById("drTitle").textContent = "Passar para a conta da empresa";
+  document.getElementById("drBody").innerHTML =
+    `<form class="wl join" id="joinForm" novalidate>` +
+      `<p style="margin:0">Se a sua empresa já usa a Onça e lhe enviou um convite, este login passa a abrir a conta dela.</p>` +
+      `<label for="joinCode">Código do convite</label>` +
+      `<input type="text" id="joinCode" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="32">` +
+      `<fieldset><legend>E as decisões que você registrou?</legend>` +
+        opt("1", "Levar comigo", "As decisões dos setores da empresa passam a fazer parte do registro dela, e os colegas com acesso podem vê-las. Seus concorrentes vão junto e continuam visíveis só para você.") +
+        opt("0", "Não levar", "Nada vai para a empresa. Você deixa de ver essas decisões neste login, e elas são apagadas se você excluir a conta.") +
+      `</fieldset>` +
+      `<p class="hd-note" style="margin:0">Prefere manter as duas contas? Peça à empresa um acesso com o seu e-mail corporativo. Esta aqui continua como está.</p>` +
+      `<p class="msg" id="joinMsg" role="status" aria-live="polite"></p>` +
+      `<div class="acts"><button class="btn btn--primary" type="submit" id="joinGo" disabled>Passar para a empresa</button>` +
+        `<button class="btn" type="button" id="joinBack">Cancelar</button></div>` +
+    `</form>`;
+  const f = document.getElementById("joinForm"), code = document.getElementById("joinCode");
+  const go = document.getElementById("joinGo"), msg = document.getElementById("joinMsg");
+  const pick = () => (f.querySelector("input[name=joinCarry]:checked") || {}).value;
+  f.oninput = f.onchange = () => { go.disabled = !(code.value.trim() && pick()); };
+  document.getElementById("joinBack").onclick = openAccount;
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (go.disabled) return;
+    go.disabled = true; msg.className = "msg"; msg.textContent = "Conferindo o convite…";
+    const r = await postAct({ intent: "join_company", args: { invite: code.value.trim(), carry: pick() === "1" } });
+    if (!r || r.outcome !== "applied") {
+      msg.className = "msg err";
+      msg.textContent = (r && r.error) || "Não foi possível concluir agora. Tente de novo.";
+      go.disabled = false; return;
+    }
+    const j = r.joined || {}, d = j.decisions || {}, left = (d.outside || 0) + (d.failed || 0);
+    msg.textContent = !j.carried ? "Pronto. Abrindo a conta da empresa…"
+      : `Pronto. ${pl(d.moved || 0, "decisão levada", "decisões levadas")}` +
+        (left ? `, ${pl(left, "ficou de fora", "ficaram de fora")}` : "") +
+        (j.incomplete || d.failed ? ". Parte não pôde ser levada: escreva para contato@onssa.org." : ". Abrindo a conta da empresa…");
+    setTimeout(() => Ctx.reissueToken(), j.incomplete || d.failed ? 6000 : 1800);
+  };
+  openDrawer(null);
+  code.focus();
+}
+// --- #302 Meus concorrentes: this person's own watchlist (#419: per login, not per company) ------
 // Searches ONLY this tenant's scoped entities (what /api/feed returned), so the list can't reach
 // outside the plan; the server re-checks every id against the licence (set_watchlist).
-const WL_MAX = 25;
+function wlMax() { return (DATA && DATA.watchlist_max) || 25; }
 function canWatch() { return !ADMIN && !!(DATA && DATA.tenant); }
 function wlNames() { const m = {}; (DATA.entities || []).forEach(e => { m[e.entity] = e.label || e.entity; }); return m; }
 const wlNorm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 function openWatchlist() {
   if (!canWatch()) return;
+  if (DATA.prefs_unavailable) {   // never offer to save over a list we could not show
+    document.getElementById("drTitle").textContent = "Meus concorrentes";
+    document.getElementById("drBody").innerHTML = U.empty("Não foi possível carregar a sua lista agora.", "Recarregue a página em instantes.", "!");
+    openDrawer(null); return;
+  }
   const nm = wlNames();
   const ap = Object.assign({ push: true, email: true, only_watchlist: false }, DATA.alert_prefs || {});
   const st = { ids: (DATA.watchlist || []).slice(), boost: String((DATA.score_weights || {}).watchlist || 1.5) };
@@ -1538,7 +1611,7 @@ function openWatchlist() {
   document.getElementById("drTitle").textContent = "Meus concorrentes";
   document.getElementById("drBody").innerHTML =
     `<form class="wl" id="wlForm" novalidate>` +
-      `<p class="hd-note" style="margin:0">Eles aparecem primeiro no painel e nos alertas. Só entram empresas dos setores do seu plano; a lista vale para toda a sua organização.</p>` +
+      `<p class="hd-note" style="margin:0">Eles aparecem primeiro no painel e nos alertas. ${isInd() ? `Escolha até ${wlMax()} empresas do seu setor.` : "Só entram empresas dos setores do seu plano."} ${DATA.watchlist_personal ? "A lista é só sua: colegas não a veem." : "A lista vale para toda a sua organização."}</p>` +
       `<div class="wl-chips" id="wlChips" aria-live="polite"></div>` +
       `<label for="wlQ">Adicionar empresa</label>` +
       `<input type="search" id="wlQ" autocomplete="off" spellcheck="false" placeholder="Nome da empresa" aria-controls="wlRes">` +
@@ -1569,10 +1642,10 @@ function openWatchlist() {
     const hits = (DATA.entities || []).filter(e => st.ids.indexOf(e.entity) < 0 &&
       (wlNorm(e.label).indexOf(t) >= 0 || wlNorm(e.entity).indexOf(t) >= 0)).slice(0, 8);
     res.innerHTML = hits.length ? hits.map(e => `<li><button type="button" data-add="${U.esc(e.entity)}">` +
-      `<span>${U.esc(e.label || e.entity)}</span><span class="add">${st.ids.length >= WL_MAX ? "limite" : "+ adicionar"}</span></button></li>`).join("")
+      `<span>${U.esc(e.label || e.entity)}</span><span class="add">${st.ids.length >= wlMax() ? "limite" : "+ adicionar"}</span></button></li>`).join("")
       : `<li class="hd-note">Nada encontrado nos setores do seu plano.</li>`;
     res.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
-      if (st.ids.length >= WL_MAX) { msg.className = "msg err"; msg.textContent = `No máximo ${WL_MAX} concorrentes.`; return; }
+      if (st.ids.length >= wlMax()) { msg.className = "msg err"; msg.textContent = `No máximo ${wlMax()} concorrentes.`; return; }
       st.ids.push(b.dataset.add); q.value = ""; res.innerHTML = ""; msg.textContent = ""; chips(); q.focus(); });
   };
   q.oninput = search;
@@ -1986,7 +2059,7 @@ const BAND_PRICE = { saas_premium: "8.900", saas_mid: "4.900", saas_entry: "2.90
 const brl = (n) => Number(n).toLocaleString("pt-BR");
 function assinarHTML(D) {
   const m = new URLSearchParams(location.search).get("assinar") || "";
-  if (Ctx.inApp()) return "";   // #258: no purchase flow inside the store app (3.1.1)
+  if (Ctx.inApp() || isInd()) return "";   // #258: no purchase flow inside the store app (3.1.1)
   const cta = (tier, id) => `<a class="btn btn--primary btn--sm" data-upg="${U.esc(tier === "saas_combo" ? "combo:" + id : id)}" href="${U.esc(Ctx.upgradeHref(tier, id, D.upgrade))}">${D.upgrade && D.upgrade.live ? "Continuar para pagamento" : "Falar com a Onça para assinar"}</a>`;
   const have = D.scoped_modules || [];
   if (m.indexOf("combo:") === 0) {
@@ -2051,8 +2124,11 @@ function boot() {
   sel.options[0].textContent = sel.options.length > 2 ? `Todos os setores (${sel.options.length - 1})` : "Todos os setores";
   SECTOR = activeSector();
   sel.value = SECTOR;
-  OFFICER = hashOfficer() || OFFICER;
+  OFFICER = heldOfficer(hashOfficer() || OFFICER);
+  document.body.classList.toggle("is-ind", isInd());
+  document.getElementById("askPanel").hidden = isInd();   // also turns the "/" shortcut off
   if (VIEW === null) setView(initialView());
+  if (VIEW === "conselho" && isInd()) setView("hoje");
   syncOnline();
   renderIdentity();
   const first = !BOOTED; BOOTED = true;
@@ -4504,7 +4580,7 @@ function renderHoje(el) {
   if (canWatch()) {
     const nm = wlNames(), ids = DATA.watchlist || [];
     html += hojeSec("hoje-concorrentes", "Meus concorrentes", ids.length || null,
-      ids.length ? "aparecem primeiro no painel e nos alertas" : "escolha quem acompanhar de perto",
+      ids.length ? "aparecem primeiro no painel e nos alertas" : isInd() ? `escolha até ${wlMax()} para acompanhar de perto` : "escolha quem acompanhar de perto",
       `<div class="hoje-wl">${ids.map(e => `<span class="wl-chip" style="padding-right:10px">${U.esc(nm[e] || e)}</span>`).join("")}` +
       `<button class="btn btn--sm" type="button" id="hojeWl">${ids.length ? "Editar" : "Escolher concorrentes"}</button></div>`);
   }

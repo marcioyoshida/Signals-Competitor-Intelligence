@@ -63,6 +63,8 @@ def upgrade_url(tenant: str | None, tier: str, module: str | None = None, return
     tenant = str(tenant or "")
     if not TENANT_REF_RE.match(tenant) or tenant.startswith(EVENT_PK.rstrip("#")):
         return None
+    if tc.is_individual_id(tenant):   # #419: nothing is for sale to an individual
+        return None
     if combo is not None or tier == tc.COMBO_TIER:
         if module or tier != tc.COMBO_TIER or combo not in tc.COMBOS:
             return None

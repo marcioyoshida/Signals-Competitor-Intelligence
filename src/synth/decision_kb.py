@@ -9,6 +9,10 @@ the decision item) so only new closed decisions are ingested each cycle.
 Also seeds the per-officer **reference/playbook** (§H) into the KB — written once (idempotent by
 key), so every officer grounds on its curated baseline even at zero live signal.
 
+**Only the operator's own decisions are promoted (#419).** The KB is shared by every client and
+``agent_ask._kb_precedents`` filters by officer, not by tenant, so a client's or an individual's
+decision (with its rationale) must never be written there.
+
 Docs follow Bedrock's convention: a `.txt` object + a sibling `.metadata.json` carrying citable
 attributes. No PII — a decision precedent records the recommendation, verdict, outcome, officer,
 industry and the first-party sources consulted (the §H beacon trail), never personal data.
@@ -67,6 +71,8 @@ def promote_decisions(decisions: list[dict[str, Any]], *, bucket: str, table: An
     for d in decisions:
         if d.get("outcome") in (None, "pendente") or d.get("kb_promoted"):
             continue  # only closed decisions, once (seen-set)
+        if d.get("tenant") or d.get("dec_tenant"):
+            continue  # #419: a client's decision never enters the KB, which every client's Ask reads
         did = d.get("decision_id")
         if not did:
             continue

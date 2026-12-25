@@ -47,7 +47,7 @@ def _ev(path, body=None, claims=None, method="GET", qs=None):
 
 
 U1 = {"sub": "u1", "custom:tenant": "t1", "email": "ana@bank.example", "email_verified": "true"}
-MODS = lambda tenant, groups: ["banking", "insurance"]   # noqa: E731
+MODS = lambda tenant, groups, **k: ["banking", "insurance"]   # noqa: E731
 
 
 def _api(ev, t):
@@ -101,7 +101,7 @@ def test_empty_put_withdraws_and_drops_the_address():
 
 def test_push_api_delegates_digest_routes(monkeypatch):
     t = _T()
-    monkeypatch.setattr(push, "modules_for", lambda tenant, groups: ["banking"])
+    monkeypatch.setattr(push, "modules_for", lambda tenant, groups, **k: ["banking"])
     r = push.api_handler(_ev("/api/me/digest", claims=U1), None, table=t)
     assert r["statusCode"] == 200 and json.loads(r["body"])["available"] == ["banking"]
 

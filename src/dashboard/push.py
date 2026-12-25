@@ -33,7 +33,7 @@ import os
 import re
 from typing import Any
 
-from src.dashboard import watchlist as wl
+from src.dashboard import person_prefs, watchlist as wl
 
 TYPES = ("radar", "distress", "regulatory")
 OFFICER_TYPES = {"cso": list(TYPES), "cpo": ["radar"], "cco": ["distress"], "cro": ["regulatory"], "risk": ["distress"]}
@@ -135,9 +135,14 @@ def stats(days: int = 28, *, table: Any | None = None) -> dict[str, Any]:
 
 
 # ---- scoping (identical to /api/feed) -------------------------------------------------------
-def modules_for(tenant: str | None, groups: list[str] | None) -> list[str]:
-    from src.dashboard.tenant_config import get_tenant_config
+def modules_for(tenant: str | None, groups: list[str] | None, *, individual: bool = False) -> list[str]:
+    """The sectors a login may read. ``individual=True`` is for the surfaces the free individual
+    plan includes (alerts, weekly e-mail). MCP, OAuth and the rest leave it out, and an individual
+    account then holds nothing (#419); a sector group never widens it either."""
+    from src.dashboard.tenant_config import get_tenant_config, is_individual_id, licensed_modules
 
+    if is_individual_id(tenant):
+        return licensed_modules(get_tenant_config(tenant)) if individual else []
     mods: list[str] = []
     if tenant:
         mods = list((get_tenant_config(tenant) or {}).get("modules") or [])
@@ -284,7 +289,7 @@ def api_handler(event: dict[str, Any], context: Any, *, table: Any | None = None
         officer = str(body.get("officer") or "cso").lower()
         if officer not in OFFICER_TYPES:
             officer = "cso"
-        mods = modules_for(identity.tenant, identity.groups)
+        mods = modules_for(identity.tenant, identity.groups, individual=True)
         if not mods:
             return _resp(403, {"error": "no entitlement"})
         item = {**key, "endpoint": ep, "user": identity.sub, "tenant": identity.tenant,
@@ -303,8 +308,9 @@ def api_handler(event: dict[str, Any], context: Any, *, table: Any | None = None
 # ---- notifier ---------------------------------------------------------------------------------
 def notify(feed: dict[str, Any], subs: list[dict[str, Any]], *, now: dt.datetime, send: Any,
            save: Any, drop: Any, bump: Any, scope: Any, modules: Any,
-           tenant_prefs: Any = None) -> dict[str, int]:
-    """One pass over every subscription. Pure orchestration — I/O is injected (tests)."""
+           tenant_prefs: Any = None, person: Any = None) -> dict[str, int]:
+    """One pass over every subscription. Pure orchestration — I/O is injected (tests).
+    ``person(cfg, sub)`` (#419) puts that login's own preferences over the organisation's."""
     tally = {"sent": 0, "skipped_quiet": 0, "capped": 0, "pruned": 0, "failed": 0, "primed": 0}
     today = _today(now)
     for s in subs:
@@ -316,11 +322,20 @@ def notify(feed: dict[str, Any], subs: list[dict[str, Any]], *, now: dt.datetime
         sc = scope(feed, mods)
         # #302: the tenant's watchlist adds its own event class and can narrow the rest
         cfg = tenant_prefs(s.get("tenant")) if tenant_prefs and s.get("tenant") else None
+        if cfg and person:
+            try:
+                cfg = person(cfg, s.get("user"))
+            except person_prefs.Unavailable:           # their choices are unknown: next hour, not a guess
+                tally["failed"] += 1
+                continue
         in_scope = {r.get("entity") for r in sc.get("entities") or []} | set(sc.get("entity_attrs") or {})
         watch = [e for e in (cfg or {}).get("watchlist") or [] if e in in_scope]
         ap = wl.alert_prefs_of(cfg)
         only = set(watch) if watch and ap["only_watchlist"] else None
-        evs = alert_events(sc, prefs.get("types") or [], now=now.date(), only=only)
+        types = prefs.get("types") or []
+        if (cfg or {}).get("individual"):              # #419: the alerts of their one board
+            types = [t for t in types if t in OFFICER_TYPES[cfg["individual"]["board"]]]
+        evs = alert_events(sc, types, now=now.date(), only=only)
         if watch and ap["push"]:
             evs += wl.watch_events(sc, watch, now=now.date())
         seen = set(s.get("seen") or [])
@@ -393,7 +408,7 @@ def notifier_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     def modules(tenant: Any, groups: Any) -> list[str]:
         k = (tenant, tuple(groups or []))
         if k not in cache:
-            cache[k] = modules_for(tenant, list(groups or []))
+            cache[k] = modules_for(tenant, list(groups or []), individual=True)
         return cache[k]
 
     def send(ep: str, count: int = 0) -> int:
@@ -408,6 +423,6 @@ def notifier_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     tally = notify(feed, subs, now=dt.datetime.now(BRT), send=send,
                    save=lambda s: t.put_item(Item=s), drop=lambda s: t.delete_item(Key={"pk": s["pk"]}),
                    bump=lambda k: _bump(k, table=t), scope=scope_feed_to_modules, modules=modules,
-                   tenant_prefs=tenant_prefs)
+                   tenant_prefs=tenant_prefs, person=person_prefs.effective)
     print(f"push notifier: {tally} over {len(subs)} subscription(s)")
     return tally

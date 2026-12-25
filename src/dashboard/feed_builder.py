@@ -1490,6 +1490,46 @@ def scope_feed_for_entry_tenant(feed: dict[str, Any], modules: Any) -> dict[str,
     return out
 
 
+# #419 (ADR 033) — what an individual account receives, DENY BY DEFAULT: a section is served only
+# if it is named here. Everything else is emptied, so a section added to the feed later stays out
+# of the free plan until someone decides otherwise.
+INDIVIDUAL_SECTIONS = frozenset({
+    "generated_at", "run_date", "as_of", "dates", "scoped_modules", "feed", "entities", "entity_attrs",
+    "groups", "kpis", "industries", "industry_options", "topic_options", "macro",
+    "coverage_confidence", "executive"})
+INDIVIDUAL_BOARD_SECTIONS = {   # what that one board (or its Hoje) reads outside its own block
+    "cso": frozenset({"product_radar"}),
+    "cpo": frozenset({"product_radar", "graph_proposals"}),
+    "risk": frozenset(), "cco": frozenset(), "cro": frozenset()}
+
+
+def scope_feed_for_individual(feed: dict[str, Any], module: str, board: str, *,
+                              decisions: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """`GET /api/feed` for an individual account: the tenant projection of ONE sector, cut to ONE
+    board. ``decisions`` are that person's own. Raises KeyError on an unknown board."""
+    keep = INDIVIDUAL_SECTIONS | INDIVIDUAL_BOARD_SECTIONS[board]
+    out = scope_feed_to_modules(feed, [module], decisions=decisions)
+    withheld = sorted(k for k, v in out.items() if k not in keep and v)
+    for k, v in out.items():
+        if k not in keep:
+            out[k] = {} if isinstance(v, dict) else [] if isinstance(v, list) else None
+    ex = out.get("executive") or {}
+    mine: dict[str, Any] = {k: ex.get(k) for k in ("generated_at", "as_of", "sectors")}
+    mine.update(
+        officers=[board], engagement={}, metrics=ex.get("metrics") or {},
+        reference={k: v for k, v in (ex.get("reference") or {}).items() if k == board},
+        # the Estratégia board is the one that sees every open item; the others see their own
+        flow=[t for t in ex.get("flow") or [] if board == "cso" or board in (t.get("officer"), t.get("handoff"))],
+        silence=(ex.get("silence") or []) if board in ("cso", "risk") else [])
+    mine[board] = ex.get(board) or {}
+    if board == "cso":   # Hoje on Estratégia lists the sector's regulatory events, and only those
+        events = ((ex.get("cro") or {}).get("panels") or {}).get("sector_events") or []
+        mine["cro"] = {"panels": {"sector_events": events}}
+    out["executive"] = mine
+    out["individual_withheld"] = withheld
+    return out
+
+
 def derive_sample_feed(
     feed: dict[str, Any], *, industry: str = SAMPLE_INDUSTRY,
     limit: int = SAMPLE_CARD_LIMIT,

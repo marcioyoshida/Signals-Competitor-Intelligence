@@ -730,36 +730,82 @@ def _act_issue_invite(args: dict[str, Any], actor: str) -> tuple[str, int, dict[
     return "applied", 200, {"invite": inv}
 
 
+# ---- #419 individual account → company account ------------------------------------------------
+_JOIN_ERRORS = {
+    "invalid": (400, "Código inválido ou expirado. Confira com quem enviou o convite."),
+    "rate-limited": (429, "Muitas tentativas. Espere um pouco e tente de novo."),
+    "already-linked": (409, "Esta conta já mudou. Saia e entre de novo."),
+    "not-individual": (409, "Só uma conta individual pode passar para a conta de uma empresa."),
+}
+
+
+def _act_join_company(args: dict[str, Any], actor: str) -> tuple[str, int, dict[str, Any]]:
+    """apply (self-service): move the CALLER's login from their individual account to the company
+    whose invitation they hold. ``args`` is built by lambda_handler from the verified token plus
+    the code and the choice. What to do with their decisions has no default: without an explicit
+    true or false nothing happens and the code stays unused."""
+    from src.dashboard import invites
+
+    if not isinstance(args.get("carry"), bool):
+        return "blocked", 400, {"reason": "choice", "error": "escolha se quer levar as suas decisões"}
+    r = invites.join_company(args.get("invite"), sub=str(args.get("_sub") or ""), email=args.get("_email"),
+                             ip=args.get("_ip"), current=str(args.get("tenant") or ""),
+                             carry=args["carry"])
+    if not r["ok"]:
+        status, msg = _JOIN_ERRORS.get(r["reason"], _JOIN_ERRORS["invalid"])
+        return "blocked", status, {"reason": r["reason"], "error": msg}
+    return "applied", 200, {"joined": {k: v for k, v in r.items() if k != "ok"}}
+
+
 # ---- #302 per-tenant watchlist / score weights / alert prefs (ADR 001 §3) ----------------------
 def _act_set_watchlist(args: dict[str, Any], actor: str) -> tuple[str, int, dict[str, Any]]:
     """apply (self-service): set the caller's OWN tenant's watchlist, score weights and/or alert
     prefs. Omitted fields stay as they are. A signed-in caller's tenant is the verified claim the
     handler put in ``args["tenant"]``; only the origin-secret operator (no identity, so no such
-    key) may name ``tenant_id``. Every id must sit inside the tenant's licensed modules."""
-    from src.dashboard import tenant_config, watchlist as wl
+    key) may name ``tenant_id``. Every id must sit inside the tenant's licensed modules.
+
+    #419: a signed-in caller writes their OWN list (``person_prefs``, keyed by the verified
+    ``_sub``); a colleague never sees it. The operator writes the organisation's default."""
+    from src.dashboard import person_prefs, tenant_config, watchlist as wl
 
     tenant = args.get("tenant") if "tenant" in args else args.get("tenant_id")
     tenant = str(tenant or "").strip()
     if not tenant:
         return "blocked", 403, {"error": "a watchlist belongs to an organisation account"}
     cfg = tenant_config.get_tenant_config(tenant)
-    if not cfg or not cfg.get("modules"):
+    modules = tenant_config.licensed_modules(cfg)
+    if not modules:
         return "blocked", 403, {"error": "no entitlement"}
+    sub = str(args.get("_sub") or "") if person_prefs.configured() else ""
+    if tenant_config.is_individual_id(tenant) and not sub:
+        return "blocked", 503, {"error": "não foi possível salvar agora"}
+    if sub:
+        try:
+            cfg = person_prefs.effective(cfg, sub)
+        except person_prefs.Unavailable:
+            return "blocked", 503, {"error": "não foi possível ler as suas preferências agora"}
     if not any(k in args for k in ("entity_ids", "score_weights", "alert_prefs")):
         return "noop", 200, {"watchlist": cfg.get("watchlist") or [],
                              "score_weights": cfg.get("score_weights") or {},
                              "alert_prefs": wl.alert_prefs_of(cfg)}
     try:
-        ids = wl.clean_watchlist(args["entity_ids"]) if "entity_ids" in args else None
+        ids = (wl.clean_watchlist(args["entity_ids"], tenant_config.watch_limit(cfg))
+               if "entity_ids" in args else None)
         weights = wl.clean_score_weights(args["score_weights"]) if "score_weights" in args else None
         alerts = wl.clean_alert_prefs(args["alert_prefs"]) if "alert_prefs" in args else None
     except ValueError as exc:
         return "blocked", 400, {"error": str(exc)}
     if ids:
         outside = [e for e in ids
-                   if not wl.entitled(e, cfg["modules"], lambda x: entity_registry.get_entity(x))]
+                   if not wl.entitled(e, modules, lambda x: entity_registry.get_entity(x))]
         if outside:
             return "blocked", 400, {"error": "outside the licensed sectors", "entity_ids": outside}
+    if sub:
+        person_prefs.put(sub, tenant, watchlist=ids, score_weights=weights, alert_prefs=alerts)
+        saved = person_prefs.effective(cfg, sub) or {}
+        return "applied", 200, {"watchlist": saved.get("watchlist") or [],
+                                "score_weights": saved.get("score_weights") or {},
+                                "alert_prefs": wl.alert_prefs_of(saved)}
     try:
         saved = tenant_config.set_tenant_prefs(tenant, watchlist=ids, score_weights=weights,
                                                alert_prefs=alerts)
@@ -1156,6 +1202,8 @@ _CATALOG: dict[str, tuple[str, Callable[..., tuple[str, int, dict[str, Any]]], s
     "issue_invite": (APPLY, _act_issue_invite, "tenant_id"),
     # #251 self-service account deletion (the caller's own account only)
     "delete_account": (APPLY, _act_delete_account, None),
+    # #419 the caller's own login: individual account → the company that invited them
+    "join_company": (APPLY, _act_join_company, None),
     # #302 the tenant's own watchlist / score weights / alert prefs (self-service)
     "set_watchlist": (APPLY, _act_set_watchlist, None),
     # #347 BYOK: the organisation's own model key (status: members; the rest: model admins)
@@ -1175,9 +1223,9 @@ _BOARD_INTENTS = frozenset({"board_brief", "board_run_status", "decide_board_bri
 # own decision capture and attention telemetry, nothing that touches the registry or pipeline.
 _SELF_SERVICE = frozenset({"record_decision", "set_outcome", "set_board_adoption",
                            "append_reference", "record_engagement", "report_feedback",
-                           "delete_account", "set_watchlist", *_MODEL_INTENTS, *_BOARD_INTENTS})
+                           "delete_account", "join_company", "set_watchlist", *_MODEL_INTENTS, *_BOARD_INTENTS})
 # #251: intents that only ever act on the verified caller — no origin-secret operator, no MCP.
-_SELF_ONLY = frozenset({"delete_account"})
+_SELF_ONLY = frozenset({"delete_account", "join_company"})
 # of those, the ones that act on an EXISTING decision — tenant-checked before they run
 _ON_DECISION = frozenset({"set_outcome", "set_board_adoption", "append_reference"})
 
@@ -1222,18 +1270,33 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     idem = str(body.get("idempotency_key") or "").strip()
     if intent in _SELF_ONLY:
         if identity is None:
-            return _resp(403, {"error": "only a signed-in user can delete their own account"})
+            return _resp(403, {"error": "only a signed-in user can do this, to their own account"})
         # #251: ONLY the verified token decides whose account this is; any client arg but the
         # confirmation word is dropped. Nothing about it is stored under the raw sub (the
         # deletion just purged the ACT#<sub>: rows) — journaled under a one-way hash instead.
         claims = auth._claims(event) or {}
-        args = {"confirm": args.get("confirm"), "_sub": identity.sub, "_email": identity.email,
-                "_username": claims.get("cognito:username") or claims.get("username") or identity.sub}
+        given = args
+        args = {"_sub": identity.sub, "_email": identity.email}
+        if intent == "join_company":     # the code is never journaled (see below) nor replayed
+            from src.dashboard.invites import client_ip
+
+            args.update(invite=given.get("invite"), carry=given.get("carry"), _ip=client_ip(event))
+        else:
+            args.update(confirm=given.get("confirm"),
+                        _username=claims.get("cognito:username") or claims.get("username") or identity.sub)
         idem = ""
     if identity is not None:
         # the tenant is the VERIFIED claim, never a client-supplied arg; idempotency keys are
         # per-caller so one tenant can never replay (and read) another's stored result
         args["tenant"] = identity.tenant
+        if not elevated and intent in (_MODEL_INTENTS | _BOARD_INTENTS):
+            from src.dashboard.tenant_config import is_individual_id
+
+            if is_individual_id(identity.tenant):   # #419: neither is in the individual plan
+                return _resp(403, {"reason": "individual-plan",
+                                   "error": "este recurso é das contas de organização"})
+        if intent == "set_watchlist":    # #419: whose list it is comes from the token, never the body
+            args["_sub"] = identity.sub
         if intent in _MODEL_INTENTS:     # #347: the model-admin check reads a VERIFIED e-mail only
             verified = str((auth._claims(event) or {}).get("email_verified")).lower() == "true"
             args["_email"], args["_elevated"] = (identity.email if verified else None), elevated
@@ -1277,6 +1340,8 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         if prior is not None:
             return _resp(prior["status"], {**prior["result"], "idempotent_replay": True})
 
+    if identity is None:
+        args.pop("_sub", None)           # a login is never named by the operator leg
     if identity is None and intent in _MODEL_INTENTS:
         args["_elevated"] = elevated     # the origin-secret operator names tenant_id
     if intent == "board_brief":          # #328: the run id derives from (tenant, raw key)
@@ -1287,10 +1352,15 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     for k in _SECRET_ARGS:
         if k in args:
             args[k] = "…" + str(args[k] or "")[-4:]
-    for k in ("_email", "_elevated"):
+    for k in ("_email", "_elevated", "_sub", "_ip"):
         args.pop(k, None)
+    if intent == "set_watchlist" and identity is not None:   # #419: whom a person watches stays theirs
+        args = {"tenant": args.get("tenant"), "changed": sorted(
+            k for k in ("entity_ids", "score_weights", "alert_prefs") if k in args)}
     subject = str(args.get(subject_key)) if subject_key and args.get(subject_key) else _ACT_SUBJECT
-    if intent in _SELF_ONLY:
+    if intent == "join_company":
+        args = {"tenant": args.get("tenant"), "carry": args.get("carry")}
+    elif intent in _SELF_ONLY:
         from src.dashboard.account import user_hash
 
         actor = "deleted-user:" + user_hash(actor)

@@ -26,7 +26,7 @@ from typing import Any
 LATEST_KEY = "risk/early_warning/latest.json"
 SCHEMA = "onca/early-warning-scores/v1"
 LISTED = ("elevated", "watch")
-FULL_TIERS_EXCLUDED = frozenset({"entry", "group"})
+FULL_TIERS_EXCLUDED = frozenset({"entry", "group", "individual"})
 BAND_PT = {"elevated": "Elevada", "watch": "Observação", "baseline": "Base"}
 DRIVER_PT = {
     "size": "porte",

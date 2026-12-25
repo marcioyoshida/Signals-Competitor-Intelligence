@@ -113,7 +113,8 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     if identity is None:
         return _resp(403, {"error": "forbidden"})
 
-    from src.dashboard.tenant_config import get_tenant_config
+    from src.dashboard import person_prefs
+    from src.dashboard.tenant_config import get_tenant_config, is_individual_id, watch_limit
 
     tenant_id = identity.tenant
     tier = None
@@ -125,13 +126,20 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         modules = list((cfg or {}).get("modules") or [])
         tier = (cfg or {}).get("tier")
         billing = (cfg or {}).get("billing")  # #187: trial / paid / lapsed (storefront tenants)
-    if not modules:
+    # #419: one person, one sector, one board. A sector group never widens it, and nothing is for
+    # sale to an individual, in the app or by a link from it.
+    personal = is_individual_id(tenant_id)
+    individual = (cfg or {}).get("individual")
+    upgrade = {"live": False, "combos": {}} if personal else upgrade_info()
+    if individual:
+        modules = [individual["module"]]
+    if not modules and not personal:
         groups = industry_groups(identity)
         if groups:
             modules, tenant_id, tier = groups, None, "group"
     if not modules:  # fail closed — unprovisioned / no entitlement ⇒ nothing
         return _resp(403, {"error": "no entitlement", "tenant": identity.tenant, "billing": billing,
-                           "upgrade": upgrade_info()})
+                           "upgrade": upgrade})
 
     bucket = os.environ.get("ONCA_SITE_BUCKET")
     if not bucket:
@@ -139,10 +147,10 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     try:
         import boto3
 
-        from src.dashboard.feed_builder import scope_feed_for_entry_tenant, scope_feed_to_modules
+        from src.dashboard.feed_builder import (scope_feed_for_entry_tenant, scope_feed_for_individual,
+                                                scope_feed_to_modules)
 
         s3 = boto3.client("s3")
-        upgrade = upgrade_info()
         # #397 M4: the early-warning panel is attached HERE, per allowlisted tenant, and never
         # enters the shared feed.json (which public and operator copies are derived from).
         from src.dashboard import early_warning_panel as ewp
@@ -162,13 +170,21 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         # record_decision files under (a Cognito-group user has one without a tenant row).
         decisions = _tenant_decisions(identity.tenant) if tier != "entry" else []
         baseline = (cfg or {}).get("tdr_baseline_hours")
+        # #419: this PERSON's watchlist, weights and alert choices. A failed read serves the
+        # board without them and, like a failed decisions read, is not cached.
+        prefs_ok = True
+        try:
+            cfg = person_prefs.effective(cfg, identity.sub)
+        except person_prefs.Unavailable as exc:
+            print(f"feed_api: preferences unavailable: {exc}")
+            cfg, prefs_ok = person_prefs.merge(cfg, None), False
         etag = _etag(s3.head_object(Bucket=bucket, Key="feed.json").get("ETag", "") + ew_tag,
                      tenant_id, tier, modules, billing, upgrade,
                      [(cfg or {}).get(k) for k in ("watchlist", "score_weights", "alert_prefs")]
-                     + [baseline, [[d.get(k) for k in ("decision_id", "verdict", "outcome", "board_adopted")]
+                     + [individual, person_prefs.configured(), baseline, [[d.get(k) for k in ("decision_id", "verdict", "outcome", "board_adopted")]
                                    for d in decisions or []]])
         cache = {"cache-control": "private, no-cache", "etag": etag}
-        if decisions is None:
+        if decisions is None or not prefs_ok:
             cache = {}
         elif etag in _if_none_match(event):
             return {"statusCode": 304, "headers": cache, "body": ""}
@@ -176,12 +192,15 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         # ADR 016/024: an Entry tenant (paid Entry or its trial — effective tier "entry"; an
         # active SaaS sub lifts it to "saas" in tenant_config.effective_entitlement) gets the
         # Entry slice at Entry depth, never the full SaaS projection of its module.
-        if tier == "entry":
+        if individual:
+            scoped = scope_feed_for_individual(json.loads(raw), individual["module"],
+                                               individual["board"], decisions=decisions)
+        elif tier == "entry":
             scoped = scope_feed_for_entry_tenant(json.loads(raw), modules)
         else:
             scoped = scope_feed_to_modules(json.loads(raw), modules, decisions=decisions,
                                            tdr_baseline_hours=baseline)
-        # #302: the tenant's own watchlist / weights, applied inside its scope (never widens it)
+        # #302/#419: the person's own watchlist / weights, applied inside its scope (never widens it)
         from src.dashboard.watchlist import apply_to_feed
         apply_to_feed(scoped, cfg)
         if ew_bucket:
@@ -192,6 +211,11 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         scoped["tenant"] = tenant_id
         scoped["tier"] = tier
         scoped["billing"] = billing
+        scoped["individual"] = individual
+        scoped["watchlist_max"] = watch_limit(cfg)
+        scoped["watchlist_personal"] = person_prefs.configured()
+        if not prefs_ok:   # the page must not offer to save over a list it could not show
+            scoped["prefs_unavailable"] = True
         scoped["upgrade"] = upgrade
         out = _resp(200, scoped)
         out["headers"].update(cache)

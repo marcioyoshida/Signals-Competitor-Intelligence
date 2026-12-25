@@ -154,7 +154,8 @@ def test_deletes_every_row_of_the_caller_and_nothing_of_anyone_else():
     counts = _delete(tables, oauth, cognito)
     assert counts == {"decisions": 1, "engagement": 2, "act_replays": 1, "journal": 2, "push": 4,
                       "reports": 1, "ask_quota": 1, "apps_revoked": 1, "api_keys_anonymized": 2, "federated_mapping": 1,
-                      "tenant_closed": True, "tenant": "sole-user", "user_deleted": True}
+                      "tenant_closed": True, "tenant": "sole-user", "user_deleted": True,
+                      "preferences": 0, "individual_accounts": 0}
     assert sorted(k[0] for k in tables["entities"].items) == [
         f"ACT#{OTHER}:k1", "DECISION#d2", "ENGAGEMENT#e3", "bancoabc"]
     assert sorted(tables["journal"].items) == [("DECISION#d2", "1"), ("__act__", "2"), ("bancoabc", "1")]

@@ -12,6 +12,7 @@ What goes (privacy policy: within 30 days of a request — this runs at once):
 * web/native push subscriptions, the weekly-digest opt-in and its unsubscribe tokens;
 * chat reports (``feedback.delete_for_user``) and the chat / report daily quota counters;
 * MCP / A2A connected apps (every refresh family revoked, consents deleted);
+* the user's own watchlist, weights and alert choices, and an individual account's row (#419);
 * the federated e-mail → tenant mapping, so the next Google/Apple sign-in starts fresh.
 
 What stays: the ORGANIZATION's data (tenant settings, its other users, API keys) — it belongs to
@@ -118,6 +119,8 @@ def tenant_plan(tenant: str | None, sub: str, email: str, *, tenants: Any | None
         return {"close": False, "reason": "no-tenant"}
     from src.dashboard import tenant_config
 
+    if tenant_config.is_individual_id(tenant):
+        return {"close": False, "reason": "individual"}   # #419: its row is deleted, not closed
     item = tenant_config._table(tenants).get_item(Key={"tenant_id": tenant}).get("Item")
     if not item or not item.get("billing_managed"):
         return {"close": False, "reason": "organization"}        # operator-provisioned: contract data
@@ -297,6 +300,31 @@ def unmap_email(email: str, sub: str = "", *, table: Any | None = None) -> int:
     return n
 
 
+def purge_person_prefs(sub: str, *, table: Any | None = None) -> int:
+    """#419: the watchlist, weights and alert choices, in every account this login ever had."""
+    from src.dashboard import person_prefs
+
+    return person_prefs.purge(sub, table=table)
+
+
+def drop_individual_tenants(sub: str, tenant: str | None, *, tenants: Any | None = None,
+                            federated: Any | None = None) -> int:
+    """#419: an individual account IS its person, so its row goes with them: the current one and
+    the one they left when they joined a company. Only a row whose seat is this login's."""
+    from src.dashboard import tenant_config as tc
+
+    link = (federated.get_item(Key={"email": f"sub#{sub}"}).get("Item") or {}) if federated is not None else {}
+    n = 0
+    for tid in sorted({str(x) for x in (tenant, link.get("tenant_id"), link.get("prior_tenant"))
+                       if tc.is_individual_id(x)}):
+        t = tc._table(tenants)
+        row = t.get_item(Key={"tenant_id": tid}).get("Item") or {}
+        if row.get("person") == tc.seat_hash(tid, sub):
+            t.delete_item(Key={"tenant_id": tid})
+            n += 1
+    return n
+
+
 def _cognito_missing(exc: Exception) -> bool:
     return "UserNotFound" in type(exc).__name__ or "UserNotFound" in str(exc)
 
@@ -340,6 +368,9 @@ def delete_account(*, sub: str, username: str | None, email: str | None, tenant:
         "ask_quota": purge_ask_quota(sub, table=tables.get("ask_quota")),
         "apps_revoked": revoke_apps(sub, store=oauth_store),
         "api_keys_anonymized": anonymize_api_keys(email, sub, table=tables.get("api_keys")),
+        "preferences": purge_person_prefs(sub, table=tables.get("prefs")),
+        "individual_accounts": drop_individual_tenants(sub, tenant, tenants=tables.get("tenants"),
+                                                       federated=fed),   # before the link goes
         "federated_mapping": unmap_email(email, sub, table=fed),
         "tenant_closed": bool(plan["close"]) and close_tenant(str(tenant), tenants=tables.get("tenants"), now=now),
         "tenant": plan["reason"],

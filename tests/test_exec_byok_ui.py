@@ -8,7 +8,7 @@ JS = PAGE[PAGE.index("async function openOwnModel()"):PAGE.index("// #251 self-s
 
 def test_entry_point_is_on_the_account_sheet_for_tenant_members_only():
     assert 'id="acctModel">Modelo próprio (IA)</button>' in PAGE
-    assert '(canWatch() ? `<button class="btn" type="button" id="acctModel">' in PAGE   # not the operator preview
+    assert '(canWatch() && !isInd() ? `<button class="btn" type="button" id="acctModel">' in PAGE   # not the operator preview
 
 
 def test_the_key_field_is_write_only():

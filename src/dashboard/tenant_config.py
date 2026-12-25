@@ -21,6 +21,106 @@ VALID_TIERS = ("entry", "saas", "sovereign")
 ENTRY_INDUSTRIES = ("agri-funds", "betting", "consorcio", "crypto", "real-estate-funds")
 
 
+# #419 (ADR 033) — the individual briefing plan: free, by invitation, for ONE person. One board, one
+# sector, three watched competitors, Hoje, alerts and the weekly e-mail. No Ask, no board brief,
+# no API, no own model, nothing for sale.
+#
+# DENY BY DEFAULT: ``get_tenant_config`` returns such an account with EMPTY ``modules`` and its
+# scope under ``individual``, so every endpoint that checks the licence refuses it without knowing
+# the plan exists. Only the surfaces the plan includes ask for ``licensed_modules(cfg)``.
+#
+# The id prefix IS the plan: only ``put_individual`` writes ``ind-`` rows and every other writer
+# refuses the prefix, so a gate may test the id without a lookup.
+INDIVIDUAL_TIER = "individual"
+INDIVIDUAL_PREFIX = "ind-"
+INDIVIDUAL_WATCH_LIMIT = 3
+BOARDS = ("cso", "risk", "cco", "cpo", "cro")   # internal ids of src.synth.executive.OFFICERS
+
+
+def is_individual_id(tenant_id: str | None) -> bool:
+    return str(tenant_id or "").startswith(INDIVIDUAL_PREFIX)
+
+
+def _refuse_individual(tenant_id: str | None) -> None:
+    """An individual account has exactly one person and takes no organisation-level write."""
+    if is_individual_id(tenant_id):
+        raise ValueError("an individual account takes only its own invitation (#419)")
+
+
+def licensed_modules(cfg: dict[str, Any] | None) -> list[str]:
+    """The sectors this account may READ on the surfaces the individual plan includes (feed,
+    alerts, weekly e-mail, watchlist). Everywhere else use ``cfg["modules"]``."""
+    ind = (cfg or {}).get("individual")
+    return [ind["module"]] if ind else list((cfg or {}).get("modules") or [])
+
+
+def watch_limit(cfg: dict[str, Any] | None) -> int:
+    from src.dashboard.watchlist import WATCHLIST_MAX
+
+    return INDIVIDUAL_WATCH_LIMIT if is_individual_id((cfg or {}).get("tenant_id")) else WATCHLIST_MAX
+
+
+def _individual_view(item: dict[str, Any]) -> dict[str, str] | None:
+    """The scope of an individual row, or None (no access) when it is not exactly one ready
+    sector and one known board. Checked on every read: a sector that stops being ready stops
+    being served."""
+    mods = [str(m).strip().lower() for m in item.get("modules") or []]
+    board = str(item.get("board") or "")
+    if len(mods) != 1 or mods[0] in NOT_READY_INDUSTRIES or board not in BOARDS:
+        return None
+    return {"module": mods[0], "board": board}
+
+
+def put_individual(industry: str, board: str, *, by: str, table: Any | None = None) -> dict[str, Any]:
+    """Create one individual account (#419). The id is opaque and freshly allocated, never the
+    caller's choice. It holds no name or e-mail: the person is attached when they redeem the
+    invitation (``invites.redeem``). Raises ValueError for an unknown or not-ready sector (no
+    override exists on this plan) or an unknown board."""
+    import secrets
+
+    from src.synth.entity_registry import INDUSTRIES
+
+    industry, board = str(industry or "").strip().lower(), str(board or "").strip().lower()
+    if industry not in INDUSTRIES:
+        raise ValueError(f"unknown sector {industry!r}")
+    if industry in NOT_READY_INDUSTRIES:
+        raise ValueError(f"{industry!r} is not launch-ready (issue #119)")
+    if board not in BOARDS:
+        raise ValueError(f"board must be one of {list(BOARDS)}")
+    item = {"tenant_id": INDIVIDUAL_PREFIX + secrets.token_hex(8), "tier": INDIVIDUAL_TIER,
+            "modules": [industry], "board": board, "plane": "saas", "created_by": str(by),
+            "created_at": _now().isoformat(timespec="seconds")}
+    _table(table).put_item(Item=item, ConditionExpression="attribute_not_exists(tenant_id)")
+    return dict(item)
+
+
+def seat_hash(tenant_id: str, sub: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(f"onca-seat:{tenant_id}:{sub}".encode()).hexdigest()
+
+
+def claim_seat(tenant_id: str, sub: str, *, table: Any | None = None) -> bool:
+    """Take the single seat of an individual account, atomically. True for the person who holds
+    it (again), False for anyone else. Only a one-way hash of the login is stored."""
+    try:
+        _table(table).update_item(
+            Key={"tenant_id": str(tenant_id)}, UpdateExpression="SET #p = :p",
+            ConditionExpression="#t = :t AND (attribute_not_exists(#p) OR #p = :p)",
+            ExpressionAttributeNames={"#p": "person", "#t": "tier"},
+            ExpressionAttributeValues={":p": seat_hash(tenant_id, sub), ":t": INDIVIDUAL_TIER})
+        return True
+    except Exception as exc:
+        if "ConditionalCheckFailed" in type(exc).__name__ or "ConditionalCheckFailed" in str(exc):
+            return False
+        raise
+
+
+def seat_taken(tenant_id: str, *, table: Any | None = None) -> bool:
+    item = _table(table).get_item(Key={"tenant_id": str(tenant_id)}).get("Item") or {}
+    return bool(item.get("person"))
+
+
 def allowed_industries_for_tier(tier: str) -> frozenset[str] | None:
     """The industry allow-list a tier may license. Entry is capped to the entry-tier
     verticals; SaaS/Sovereign are unrestricted (None = any registered industry)."""
@@ -201,13 +301,19 @@ def get_tenant_config(tenant_id: str | None, *, table: Any | None = None) -> dic
     tier = str(item.get("tier") or "saas")
     modules = [str(m).strip().lower() for m in (item.get("modules") or []) if str(m).strip()]
     billing = None
-    if item.get("billing_managed"):  # #187: trial window + paid modules, derived now
+    individual = None
+    if tier == INDIVIDUAL_TIER or is_individual_id(tenant_id):   # #419: deny by default, see above
+        individual = (_individual_view(item) if tier == INDIVIDUAL_TIER and is_individual_id(tenant_id)
+                      else None)
+        tier, modules = INDIVIDUAL_TIER, []
+    elif item.get("billing_managed"):  # #187: trial window + paid modules, derived now
         eff = effective_entitlement(item)
         tier, modules, billing = eff["tier"], eff["modules"], eff["billing"]
     return {
         "tenant_id": str(tenant_id),
         "tier": tier,
         "modules": modules,
+        "individual": individual,   # #419 {"module", "board"}; None for every company account
         "billing": billing,
         # #386: the client's own institution — whose board a board brief serves. Set by the
         # customer onboarding process (#387), never from a request.
@@ -265,6 +371,7 @@ def put_tenant_config(
     ``onboard`` (#379) is the operator-onboarding stamp ``src.dashboard.onboard`` writes; it goes
     in the same put as the row, so a tenant is never left created-but-unstamped. Omitted (every
     other caller), an existing stamp is carried over like the billing fields."""
+    _refuse_individual(tenant_id)
     tier = str(tier)
     if tier not in VALID_TIERS:
         raise ValueError(f"tier must be one of {VALID_TIERS}, got {tier!r}")
@@ -358,6 +465,7 @@ def set_tenant_prefs(tenant_id: str, *, watchlist: list[str] | None = None,
     Raises KeyError for an unknown tenant."""
     from decimal import Decimal
 
+    _refuse_individual(tenant_id)   # #419: an individual's preferences are personal (person_prefs)
     sets, vals = ["prefs_updated_at = :t"], {":t": _now().isoformat()}
     if watchlist is not None:
         sets.append("watchlist = :w"); vals[":w"] = list(watchlist)
@@ -482,6 +590,7 @@ def apply_combo_purchase(tenant_id: str, combo: str, action: str, *, event_id: s
 
 def _put_sub(tenant_id: str, key: str, fields: dict[str, Any], action: str, event_id: str,
              table: Any | None) -> dict[str, Any]:
+    _refuse_individual(tenant_id)   # nothing is for sale on that plan (Apple 3.1.3(c))
     t = _table(table)
     item = t.get_item(Key={"tenant_id": str(tenant_id)}).get("Item")
     if not item or str(tenant_id).startswith("BILLING#"):
@@ -548,6 +657,7 @@ def cognito_upsert_user(
     ``send_invite`` (#379) only matters when the user is created: True (the default, what every
     existing caller gets) lets Cognito e-mail its invitation; False creates the user with the
     invitation suppressed (`MessageAction=SUPPRESS`), for a caller that sends its own message."""
+    _refuse_individual(tenant_id)
     if client is None:
         import boto3
 
@@ -608,6 +718,7 @@ def map_federated_email(
     boundary (feed_api.py) already 403s on that. This call is what PREVENTS that outcome
     for an invited design partner, run once per person when they're onboarded (alongside
     `cognito_upsert_user` for their password-login option, if any)."""
+    _refuse_individual(tenant_id)
     if tier not in VALID_TIERS:
         raise ValueError(f"unknown tier {tier!r}, expected one of {VALID_TIERS}")
     email = email.strip().lower()

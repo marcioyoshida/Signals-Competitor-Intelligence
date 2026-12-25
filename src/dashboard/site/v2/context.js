@@ -1818,7 +1818,7 @@
     bootSaaS,
     // feed
     loadScopedFeed, mountGate, setData, indLabel, upgradeHref, billingBannerHTML, bandOf, SAAS_BANDS, comboOf, combosOf,
-    isEntryTier, mountEntryBoard, segmentGateHTML, ENTRY_INDUSTRIES, inApp, appBridge, PLAN_NOTE, shareViaShell, askShell, appLockMax,
+    isEntryTier, mountEntryBoard, segmentGateHTML, ENTRY_INDUSTRIES, inApp, appBridge, PLAN_NOTE, reissueToken, shareViaShell, askShell, appLockMax,
     // drawer
     wireDrawer, openCard, closeDrawer,
     // panels

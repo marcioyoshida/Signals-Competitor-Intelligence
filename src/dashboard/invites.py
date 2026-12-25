@@ -61,14 +61,23 @@ def issue(tenant_id: str, tier: str | None = None, *, issued_by: str, days: Any 
           now: dt.datetime | None = None) -> dict[str, Any]:
     """A new single-use code for ``tenant_id``. Returns the code ONCE (only its hash is stored).
     Raises ValueError on an unknown tenant, tier or validity."""
-    from src.dashboard import tenant_config
+    from src.dashboard import person_prefs, tenant_config
 
     tenant_id = str(tenant_id or "").strip()
     cfg = tenant_config.get_tenant_config(tenant_id, table=tenants) if tenant_id else None
     if not cfg:
         raise ValueError("unknown tenant")
     tier = str(tier or cfg.get("tier") or "").strip().lower()
-    if tier not in tenant_config.VALID_TIERS:
+    if tenant_config.is_individual_id(tenant_id):   # #419: one person, and only on that plan
+        if tier != tenant_config.INDIVIDUAL_TIER:
+            raise ValueError("an individual account's invitation cannot carry another tier")
+        if not person_prefs.configured():   # the privacy policy that covers this plan is not out yet
+            raise ValueError("individual accounts are not open yet (#419)")
+        if not cfg.get("individual"):
+            raise ValueError("this individual account has no valid sector and board")
+        if tenant_config.seat_taken(tenant_id, table=tenants):
+            raise ValueError("this individual account already has its person")
+    elif tier not in tenant_config.VALID_TIERS:
         raise ValueError(f"tier must be one of {list(tenant_config.VALID_TIERS)}")
     try:
         days = int(days if days not in (None, "") else DEFAULT_DAYS)
@@ -104,45 +113,129 @@ def _take(t: Any, key: str, limit: int, now: dt.datetime) -> bool:
         raise
 
 
-def redeem(code: Any, *, sub: str, email: str | None, ip: str | None, table: Any | None = None,
-           now: dt.datetime | None = None) -> dict[str, Any]:
-    """Link ``sub`` to the code's tenant. ``{"ok": True, tenant_id, tier}`` or
-    ``{"ok": False, "reason": "invalid" | "rate-limited" | "already-linked"}``."""
+def _attempt_ok(t: Any, sub: str, ip: str | None, now: dt.datetime) -> bool:
+    hour = now.strftime("%Y%m%d%H")
+    return _take(t, f"{RL}sub#{sub}#{hour}", LIMIT_PER_SUB, now) and (
+        not ip or _take(t, f"{RL}ip#{ip}#{hour}", LIMIT_PER_IP, now))
+
+
+def _consume(t: Any, code: Any, sub: str, now: dt.datetime, *, company_only: bool = False
+             ) -> dict[str, Any] | None:
+    """Use one code, atomically: single use and unexpired. None = invalid. ``company_only`` leaves
+    a code for an individual account unused."""
     from boto3.dynamodb.conditions import Attr
 
-    from src.dashboard import tenant_config
+    from src.dashboard.tenant_config import INDIVIDUAL_PREFIX
 
-    t = tenant_config._federated_table(table)
-    now = now or _now()
-    hour = now.strftime("%Y%m%d%H")
-    if not sub:
-        return {"ok": False, "reason": "invalid"}
-    if not _take(t, f"{RL}sub#{sub}#{hour}", LIMIT_PER_SUB, now) or (
-            ip and not _take(t, f"{RL}ip#{ip}#{hour}", LIMIT_PER_IP, now)):
-        return {"ok": False, "reason": "rate-limited"}
-    if t.get_item(Key={"email": SUB + sub}).get("Item"):
-        return {"ok": False, "reason": "already-linked"}
     raw = normalize(code)
     if len(raw) != CODE_LEN or any(c not in ALPHABET for c in raw):
-        return {"ok": False, "reason": "invalid"}
-    key = {"email": INVITE + code_hash(raw)}
-    try:   # single use, unexpired — atomically
-        got = t.update_item(
-            Key=key, UpdateExpression="SET used_at = :n, used_by = :s",
-            ConditionExpression=Attr("tenant_id").exists() & Attr("used_at").not_exists()
-            & Attr("expires_at").gt(_iso(now)),
-            ExpressionAttributeValues={":n": _iso(now), ":s": sub}, ReturnValues="ALL_NEW")
+        return None
+    cond = (Attr("tenant_id").exists() & Attr("used_at").not_exists() & Attr("expires_at").gt(_iso(now)))
+    if company_only:
+        cond = cond & ~Attr("tenant_id").begins_with(INDIVIDUAL_PREFIX)
+    try:
+        got = t.update_item(Key={"email": INVITE + code_hash(raw)},
+                            UpdateExpression="SET used_at = :n, used_by = :s", ConditionExpression=cond,
+                            ExpressionAttributeValues={":n": _iso(now), ":s": sub}, ReturnValues="ALL_NEW")
     except Exception as exc:
         if "ConditionalCheckFailed" in type(exc).__name__ or "ConditionalCheckFailed" in str(exc):
-            return {"ok": False, "reason": "invalid"}
+            return None
         raise
-    inv = got.get("Attributes") or {}
+    return got.get("Attributes") or None
+
+
+def _link(inv: dict[str, Any], sub: str, email: str | None, now: dt.datetime) -> dict[str, Any]:
     link = {"email": SUB + sub, "type": "sub_link", "tenant_id": str(inv["tenant_id"]),
             "tier": str(inv.get("tier") or "saas"), "via": "invite", "created_at": _iso(now)}
     if email:
         link["contact_email"] = str(email).strip().lower()   # a contact field, never the key
+    return link
+
+
+def redeem(code: Any, *, sub: str, email: str | None, ip: str | None, table: Any | None = None,
+           tenants: Any | None = None, now: dt.datetime | None = None) -> dict[str, Any]:
+    """Link ``sub`` to the code's tenant. ``{"ok": True, tenant_id, tier}`` or
+    ``{"ok": False, "reason": "invalid" | "rate-limited" | "already-linked"}``."""
+    from src.dashboard import tenant_config
+
+    t = tenant_config._federated_table(table)
+    now = now or _now()
+    if not sub:
+        return {"ok": False, "reason": "invalid"}
+    if not _attempt_ok(t, sub, ip, now):
+        return {"ok": False, "reason": "rate-limited"}
+    if t.get_item(Key={"email": SUB + sub}).get("Item"):
+        return {"ok": False, "reason": "already-linked"}
+    inv = _consume(t, code, sub, now)
+    if not inv:
+        return {"ok": False, "reason": "invalid"}
+    # #419: an individual account has one seat. A second live code for it opens nothing.
+    if (tenant_config.is_individual_id(inv["tenant_id"])
+            and not tenant_config.claim_seat(str(inv["tenant_id"]), sub, table=tenants)):
+        return {"ok": False, "reason": "invalid"}
+    link = _link(inv, sub, email, now)
     t.put_item(Item=link)
     return {"ok": True, "tenant_id": link["tenant_id"], "tier": link["tier"]}
+
+
+def join_company(code: Any, *, sub: str, email: str | None, ip: str | None, current: str,
+                 carry: bool, table: Any | None = None, tenants: Any | None = None,
+                 entities: Any | None = None, prefs: Any | None = None,
+                 now: dt.datetime | None = None) -> dict[str, Any]:
+    """#419: the holder of an INDIVIDUAL account (``current``, from the verified token) uses a
+    company's invitation with the same login. ``custom:tenant`` is not touched: the ``sub#`` link
+    the pre-token trigger reads is replaced, so the next token names the company.
+
+    ``carry`` is the person's explicit choice. True: their own decisions in the company's sectors
+    become part of the company's record, and their competitors in those sectors come along (still
+    seen by them alone). False: nothing moves, and the company never learns there was anything.
+    Either way account deletion removes all of it (rows are matched by the login)."""
+    from boto3.dynamodb.conditions import Attr
+
+    from src.dashboard import person_prefs, tenant_config
+    from src.dashboard import watchlist as wl
+
+    t = tenant_config._federated_table(table)
+    now = now or _now()
+    if not sub or not tenant_config.is_individual_id(current):
+        return {"ok": False, "reason": "not-individual"}
+    if not _attempt_ok(t, sub, ip, now):
+        return {"ok": False, "reason": "rate-limited"}
+    held = t.get_item(Key={"email": SUB + sub}).get("Item") or {}
+    if held.get("tenant_id") != current:      # already moved, or this login never held it
+        return {"ok": False, "reason": "already-linked"}
+    inv = _consume(t, code, sub, now, company_only=True)
+    if not inv:
+        return {"ok": False, "reason": "invalid"}
+    company = str(inv["tenant_id"])
+    link = {**_link(inv, sub, email or held.get("contact_email"), now), "prior_tenant": current}
+    try:
+        t.put_item(Item=link, ConditionExpression=Attr("tenant_id").eq(current))
+    except Exception as exc:
+        if "ConditionalCheckFailed" in type(exc).__name__ or "ConditionalCheckFailed" in str(exc):
+            return {"ok": False, "reason": "already-linked"}
+        raise
+    out: dict[str, Any] = {"ok": True, "tier": link["tier"], "carried": bool(carry)}
+    if not carry:
+        return out
+    # The login has moved. What follows is best-effort and reported, never a reason to undo that.
+    cfg = tenant_config.get_tenant_config(company, table=tenants)
+    modules = tenant_config.licensed_modules(cfg)
+    try:
+        from src.synth import decision_log, entity_registry
+
+        out["decisions"] = decision_log.move_decisions(current, company, actor=sub, modules=modules,
+                                                       table=entities)
+        own = person_prefs.get(sub, current, table=prefs)
+        keep = [e for e in own.get("watchlist") or []
+                if wl.entitled(e, modules, lambda x: entity_registry.get_entity(x))]
+        if keep:
+            person_prefs.put(sub, company, watchlist=keep, table=prefs)
+        out["competitors"] = len(keep)
+    except Exception as exc:
+        print(f"join_company: carry incomplete: {type(exc).__name__}")
+        out["incomplete"] = True
+    return out
 
 
 def client_ip(event: dict[str, Any]) -> str | None:

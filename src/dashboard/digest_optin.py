@@ -83,7 +83,7 @@ def _table(table: Any | None = None) -> Any:
 def _modules(tenant: Any, groups: Any) -> list[str]:
     from src.dashboard.push import modules_for
 
-    return modules_for(tenant, list(groups or []))
+    return modules_for(tenant, list(groups or []), individual=True)   # #419: the plan includes it
 
 
 # ---- API ------------------------------------------------------------------------------------
@@ -330,9 +330,9 @@ def send_sector_digests(feed: dict[str, Any], *, today: str, table: Any | None =
                 w = by_ind.get(s)                  # exact sector only — never the __all__ fallback
                 if w and w.get("headline"):
                     parts.append((sector_label(s), wd.with_sector_events(w, scoped, sector=s, as_of=today)))
-            # #302: a "Seus concorrentes" section first, when the tenant keeps a watchlist
-            from src.dashboard import watchlist as wl
-            cfg = tenant_prefs(row.get("tenant"))
+            # #302: a "Seus concorrentes" section first, when this person keeps a watchlist
+            from src.dashboard import person_prefs, watchlist as wl
+            cfg = person_prefs.effective(tenant_prefs(row.get("tenant")), row.get("sub"))   # #419
             if cfg and cfg.get("watchlist") and wl.alert_prefs_of(cfg)["email"]:
                 in_scope = {r.get("entity") for r in scoped.get("entities") or []}
                 part = wl.digest_part(scoped, [e for e in cfg["watchlist"] if e in in_scope], today=today)

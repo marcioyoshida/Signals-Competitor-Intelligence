@@ -92,3 +92,30 @@ with the same licence, so a member can't show the board what they saw.
 - The weekly-return threshold, once the first cohort exists.
 - Whether individuals ever get Ask, and with what cap.
 - How long an approved individual keeps free access.
+
+## Addendum 2026-12-25: how the individual plan is built (#419)
+
+- **An individual account is a tenant of one person.** Its id is opaque (`ind-<16 hex>`) and the
+  prefix is the plan: only `tenant_config.put_individual` writes such a row, and every other writer
+  (operator provisioning, e-mail mapping, purchases) refuses it.
+- **Deny by default.** `get_tenant_config` returns it with **empty `modules`** and its scope under
+  `individual: {module, board}`. Ask, MCP/A2A, the API, Ibis, board briefs and own models refuse it
+  without knowing the plan. Feed, alerts, weekly e-mail and watchlist opt in with
+  `licensed_modules(cfg)`. `tests/test_individual_plan.py` fails when a new module reads an
+  entitlement and nobody decided what the plan gets there.
+- **The feed is an allow-list of sections** (`feed_builder.INDIVIDUAL_SECTIONS`): one sector, one
+  board. A section added later stays out until someone names it. The sector's cards are all sent,
+  because every board and Hoje cite them; the analysis of the other four boards is not.
+- **A not-ready sector is refused when the account is created and on every read.** This plan has no override.
+- **One seat.** The first person to redeem the invitation holds it; the row keeps only a hash of the login.
+- **Preferences belong to a person, for companies too** (`OncaPersonPrefs`, key login + account).
+  Values on the organisation's row are the default until a person saves their own.
+- **From individual to company, two ways.** (1) A new login with the corporate e-mail: both accounts
+  stay. (2) The same login redeems the company's invitation. The person must answer whether their
+  decisions go along; neither answer is preselected. Only their own decisions in the company's
+  sectors move. `custom:tenant` is never edited: the `sub#` link that the pre-token trigger reads is
+  replaced. This works because individuals enter with Google or Apple, by invitation code only.
+- **A client's decisions never enter the shared knowledge base.** The promotion step (never switched
+  on) filtered by board and not by client; it now takes the operator's own decisions only.
+- **One switch:** `PERSON_PREFS_LIVE` in `infra/app.py`. It goes on together with the privacy policy
+  and terms that describe it. While it is off no individual can be invited.
