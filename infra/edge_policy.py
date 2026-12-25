@@ -18,6 +18,8 @@ EXEC_PUBLIC_URIS: tuple[str, ...] = (
     "/v2/app.js",                     # OncaUI helpers
     "/v2/context.js",                 # Ctx: Cognito PKCE login + scoped feed loader
     "/v2/signin.css",                 # #277 own sign-in form (attached by context.js)
+    "/v2/public.css",                 # #418 the public pages' look (pricing, sample, docs, 404)
+    "/v2/public.js",                  # #418 theme switch + menu, no data
     "/v2/app-guard.js",               # #258 store app: no purchase affordance (inert in a browser)
     "/exec-sw.js",                    # #162 service worker (root path so it can scope /exec)
     "/v3/manifest.webmanifest",       # #162 web app manifest

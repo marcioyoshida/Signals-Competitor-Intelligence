@@ -11,6 +11,7 @@ import edge_policy  # noqa: E402
 def test_exec_exemption_list_is_pinned():
     assert set(edge_policy.EXEC_PUBLIC_URIS) == {
         "/v3/index.html", "/v2/app.css", "/v2/app.js", "/v2/context.js", "/v2/signin.css", "/v2/app-guard.js",
+        "/v2/public.css", "/v2/public.js",  # #418: styling + theme switch of the public pages
         "/exec-sw.js", "/v3/manifest.webmanifest", "/v3/icons/icon-192.png", "/v3/icons/icon-512.png",
         "/v3/icons/icon-maskable-512.png", "/v3/icons/apple-touch-icon.png", "/v3/og.png",
         "/404.html", "/403.html"}  # #221: static branded error pages, no data
@@ -20,7 +21,19 @@ def test_no_data_or_api_or_other_surface_is_exempt():
     for u in edge_policy.EXEC_PUBLIC_URIS:
         assert not u.startswith("/api/") and "feed" not in u and not u.endswith(".json")
         assert not u.startswith("/v2/") or u in ("/v2/app.css", "/v2/app.js", "/v2/context.js", "/v2/signin.css",
-                                                   "/v2/app-guard.js")
+                                                   "/v2/app-guard.js", "/v2/public.css", "/v2/public.js")
+
+
+def test_every_file_a_public_page_loads_skips_the_password():
+    """#418: the restyled pages went live while their own css/js answered 401."""
+    import re
+    site = Path(__file__).resolve().parents[1] / "src" / "dashboard" / "site"
+    pages = [site / "pricing.html", site / "404.html", site / "403.html",
+             *(site / "sample").glob("*.html"), *(site / "docs").glob("*.html")]
+    loaded = {u for p in pages for u in re.findall(
+        r'(?:href|src)="(/[^"?#]+\.(?:css|js|png|svg|ico|webmanifest|woff2?))', p.read_text(encoding="utf-8"))}
+    assert "/v2/public.css" in loaded and len(pages) > 8
+    assert loaded <= set(edge_policy.EXEC_PUBLIC_URIS) | {"/favicon.ico"}, loaded - set(edge_policy.EXEC_PUBLIC_URIS)
 
 
 def test_js_is_exact_match_not_prefix():
