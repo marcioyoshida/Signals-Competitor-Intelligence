@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import re
+from dataclasses import dataclass
 from functools import lru_cache as _lru_cache
 from typing import Any
 
@@ -595,7 +596,8 @@ def _source_attribution_only(token: str, blob: str) -> bool:
     any_occ = False
     for m in anchored.finditer(blob):
         any_occ = True
-        if not _SOURCE_CUE.search(blob[: m.start()]):
+        before = blob[: m.start()]
+        if not _SOURCE_CUE.search(before) or _DATA_IS_NEWS.search(before):
             return False  # a subject-position mention exists → keep the entity
     return any_occ
 
@@ -612,6 +614,151 @@ def _entity_source_only(aliases: list[str], blob: str) -> bool:
             if not _source_attribution_only(token, blob):
                 return False
     return matched
+
+
+# #431: the same source position after the statement: "…, diz Cielo", "…, aponta a Serasa",
+# "…, diz economista da G5 Partners". The inverted verb after a comma is what makes it a citation;
+# "Cielo diz que…" has the company in front and stays its subject. A chief executive or director
+# speaks FOR the company ("diz CEO do Bradesco"), so that form is not listed.
+_SAID = (
+    r"(?:DIZ|DIZEM|DISSE|AFIRMA|APONTA|MOSTRA|INFORMA|REVELA|REPORTA|PREV[EÊ]|AVALIA|ESTIMA|PROJETA|"
+    r"CALCULA|INDICA|ALERTA|V[EÊ]|DESTACA)M?"
+)
+_TAIL_SOURCE_CUE = re.compile(
+    rf"(?:[,;:]\s+{_SAID}|\b(?:SEGUNDO|CONFORME|DE ACORDO COM))"
+    r"(?:\s+(?:A|O|AS|OS|UM|UMA|NOVO|NOVA))?"
+    r"(?:\s+(?:REPORTAGEM|ESTUDO|PESQUISA|LEVANTAMENTO|RELAT[OÓ]RIO|DADOS|FONTES|AG[EÊ]NCIA|"
+    r"(?:ECONOMISTA|ANALISTA|ESTRATEGISTA|GESTOR|GESTORA)S?(?:-CHEFE)?)(?:\s+D[AEO]S?| [AÀ])?)?"
+    r"\s+$"
+)
+# "Pesquisa do Mercado Pago aponta…": the study is the company's, the finding is not about it.
+_STUDY_CUE = re.compile(r"\b(?:ESTUDO|PESQUISA|LEVANTAMENTO|RELAT[OÓ]RIO|[IÍ]NDICE)\s+D[AEO]S?\s+$")
+# "incidente envolvendo dados da Neon", "inflou números do Banco Master": the data is the news,
+# so "dados da X" is not a citation there.
+_DATA_IS_NEWS = re.compile(
+    r"\b(?:VAZ(?:A|O)\w*|EXP(?:OST|OSI|[OÕ]E)\w*|INCIDENTE|INVA[DS]\w*|HACKE\w*|ROUB\w*|INFL(?:A|OU)\w*|ENVOLVENDO)\b"
+    r"(?:(?!\b(?:SEGUNDO|CONFORME|MOSTRA\w*|APONTA\w*)\b)[^,;:])*\b(?:DADOS|N[UÚ]MEROS)\s+D[AEO]S?\s+$"
+)
+# "… — Bloomberg News", "… | Cripto Zion na Binance Square": the outlet's signature.
+_TAIL_OUTLET = re.compile(r"\s+(?:NEWS|L[IÍ]NEA|SQUARE|RESEARCH)\b[\s.…]*$")
+
+
+def _texts(item: dict[str, Any]) -> list[str]:
+    """The item's distinct headlines, upper-cased (``signal_blob`` runs them together)."""
+    return list(dict.fromkeys(
+        t for t in (str(item.get(k) or "").upper().strip() for k in ("title", "subject")) if t
+    ))
+
+
+def _mentions_of(aliases: list[str], text: str) -> list[tuple[int, int]]:
+    """Spans of the longest alias at each place the entity is named in ``text``."""
+    spans: list[tuple[int, int]] = []
+    for token in sorted({a.upper().strip() for a in aliases}, key=len, reverse=True):
+        if not token or token.startswith("TICKER:"):
+            continue
+        for m in _word_re(token).finditer(text):
+            if not any(a <= m.start() < b for a, b in spans):
+                spans.append((m.start(), m.end()))
+    return spans
+
+
+def _tail_source_only(aliases: list[str], texts: list[str]) -> bool:
+    """True iff every mention of the entity is the source cited after the statement."""
+    seen = False
+    for text in texts:
+        for start, end in _mentions_of(aliases, text):
+            seen = True
+            before = text[:start]
+            if not (_STUDY_CUE.search(before) or _TAIL_SOURCE_CUE.search(before) or _TAIL_OUTLET.match(text[end:])):
+                return False
+    return seen
+
+
+# #431: names that a company shares with something else. One flag could only say "always" (Cielo:
+# a crypto wallet tracker became the acquirer) or "never" (Neon: a leak at the bank had no company).
+# In the press such a name counts when the words around it agree:
+#   * the word just before is not part of another name ("Sean Stone", "Gemini 4 Neon"),
+#   * nothing says it is the other thing (``other``), and
+#   * the headline carries a second clue (``_BRAND_CLUE``, or the brand's own ``clue``).
+_BRAND_CLUE = re.compile(
+    r"\b(?:PIX|BANCOS?|BANC[AÁ]RI[AO]S?|BANCO CENTRAL|BC|FINTECHS?|CONTAS?|CART[AÃ]O|CART[OÕ]ES|CR[EÉ]DITO|"
+    r"MAQUININHAS?|ADQUIRENTES?|ADQUIR[EÊ]NCIA|PAGAMENTOS?|EMPR[EÉ]STIMOS?|CONSIGNADO|CORRETORAS?|SEGUROS?|"
+    r"SEGURADORAS?|CVM|SUSEP|PREVIC|LUCRO|PREJU[IÍ]ZO|DEB[EÊ]NTURES?|BANQUEIROS?|BALAN[CÇ]OS?|XP INC|VAREJ\w+|RECEB[IÍ]VE\w+|TRANSA[CÇ][AÃOÕ]\w+|CASHBACK|APORTE|VALUATION|TRIMESTRE|TRI|SEMESTRE|"
+    r"S[EÉ]RIE [A-H]|CLIENTES?|LOJISTAS?|MICROEMPRESAS?|CNPJ|BRASIL|S[AÃ]O PAULO|RIO DE JANEIRO|B3|FUNDOS?|"
+    r"NUBANK|ITA[UÚ]|BRADESCO|SANTANDER|BTG|PAGBANK|PAGSEGURO|SAFRA|MERCADO PAGO)\b|R\$"
+)
+_BRAND_LEAD = _ENTITY_LEAD_WORDS | frozenset({
+    "FINTECH", "DIGITAL", "ADQUIRENTE", "CORRETORA", "SEGURADORA", "INSURTECH", "GRUPO", "CONTA", "CARTÃO",
+    "CARTAO", "CLIENTES", "CLIENTE", "NEM", "SE", "MAS", "ENQUANTO", "CONTRA", "SEM", "AO", "AOS", "ÀS",
+})
+# What a house says about ANOTHER company: "XP vê recuperação lenta no BB".
+_HOUSE_VIEW = (
+    r"(?:V[EÊ]|ELEVA|CORTA|REBAIXA|MANT[EÉ]M|RECOMENDA|PREFERE|CALCULA|AVALIA|PROJETA|ESTIMA|DIZ|INICIA|"
+    r"REITERA|REDUZ|REVISA|ESPERA|PREV[EÊ]|APONTA|DESTACA|LISTA|INDICA|ALERTA|MELHORA|RETIRA|TROCA|INCLUI|"
+    r"SOBE|AUMENTA|ATUALIZA|ACREDITA|TEM RECOMENDA)\w*"
+)
+
+
+@dataclass(frozen=True)
+class _SharedBrand:
+    name: str
+    other: str = ""  # regex, tested on the whole headline
+    after: str = ""  # regex, tested right after the name
+    clue: str = ""   # regex that replaces _BRAND_CLUE
+
+
+_SHARED_BRANDS: dict[str, _SharedBrand] = {
+    "cielo": _SharedBrand("CIELO", other=r"\b(?:CRIPTO|TRADING|ODINBOT|ANDROID|PIXEL|WALLETS?)\b", after=r"\s+FINANCE\b"),
+    "neon": _SharedBrand("NEON", other=r"\b(?:GEMINI|GOOGLE|ALPHABET|TOKENS|EVANGELION|HOLDINGS)\b"),
+    "stone": _SharedBrand("STONE", after=r"\s+(?:UP|AGE|MINERALS|SOBER|ISLAND)\b"),
+    "xp": _SharedBrand("XP", after=rf"\s+(?:MALLS?|LOG|CR[EÉ]DITO|{_HOUSE_VIEW})\b"),
+    "nomad": _SharedBrand("NOMAD", other=r"\bDIGITAL NOMADS?\b", after=rf"\s+(?:ANALISA|{_HOUSE_VIEW})\b"),
+    "genial": _SharedBrand("GENIAL", after=r"\s+(?:ANALISA|V[EÊ]|ELEVA|CORTA|REBAIXA|RECOMENDA|PROJETA)\b"),
+    "previ": _SharedBrand("PREVI"),
+    "pier_seguros": _SharedBrand("PIER"),
+    "bmg": _SharedBrand("BMG", other=r"\b(?:M[UÚ]SICA|GRAVADORA|MUSIC)\b"),
+    "bb": _SharedBrand("BB", after=r"[-\s]+(?:BI|SEGURIDADE|ASSET|INVESTIMENTOS|PREVID[EÊ]NCIA|CREAM|KING)\b"),
+    "caixa": _SharedBrand(
+        "CAIXA",
+        other=r"\b(?:FLUXO|GERA[CÇ][AÃ]O|POSI[CÇ][AÃ]O|RESERVAS?|QUEIMA|SALDO|LIVRO|REFOR[CÇ]\w+|EM) (?:DE |O |DO |NO )?CAIXA\b",
+        after=r"\s+(?:SEGURIDADE|ASSET|POR A[CÇ][AÃ]O|LIVRE|L[IÍ]QUIDO|ELETR[OÔ]NICO|E EQUIVALENTES?|DOIS|2|D[AEO]S?)\b",
+    ),
+    # Its own product, not the newsroom every outlet quotes.
+    "bloomberg": _SharedBrand(
+        "BLOOMBERG", after=r"\s+(?:NEWS|L[IÍ]NEA|PHILANTHROPIES|OPINION|DIZ)\b",
+        clue=r"\bTERMINAL\b|\bBLOOMBERG (?:INTELLIGENCE )?(?:ADICIONA|LAN[CÇ]A|COMPRA|ADQUIRE|ANUNCIA|INTEGRA|"
+             r"AMPLIA|FECHA|CONTRATA|NOMEIA|DEMITE|VENDE|EXPANDE)\b",
+    ),
+}
+
+
+def _shared_brand_named(brand: _SharedBrand, item: dict[str, Any]) -> bool:
+    """True iff a press headline uses the shared name for this company."""
+    clue = re.compile(brand.clue) if brand.clue else _BRAND_CLUE
+    for key in ("title", "subject"):
+        raw = str(item.get(key) or "")
+        text = raw.upper()
+        # Upper-casing can change the length of a few foreign letters; then case cannot be checked.
+        same = len(raw) == len(text)
+        if brand.other and re.search(brand.other, text):
+            continue
+        for m in _word_re(brand.name).finditer(text):
+            if same and raw[m.start():m.end()].islower():
+                continue  # "melhora de caixa": the common word
+            if brand.after and re.match(brand.after, text[m.end():]):
+                continue
+            prev = re.findall(rf"{_WORD}+|[^\s]", text[:m.start()][-40:])[-1:]
+            if prev and re.match(_WORD, prev[0]) and prev[0] not in _BRAND_LEAD:
+                continue
+            if prev and prev[0] == "-" and text[:m.start()].endswith("-"):
+                continue  # "Neo-Neon"
+            if brand.clue or re.match(r"\s+INC\b", text[m.end():]):
+                around = text
+            else:
+                around = text[:m.start()] + " " + text[m.end():]
+            if clue.search(around):
+                return True
+    return False
 
 
 def _entity_advisor_only(aliases: list[str], blob: str) -> bool:
@@ -670,6 +817,8 @@ def resolve_entities(item: dict[str, Any]) -> list[str]:
     blob = f" {signal_blob(item)} "
     blob_nospace = blob.replace(" ", "")
     free_text = str(item.get("source") or "").upper() in _FREE_TEXT_SOURCES
+    news = str(item.get("source") or "").upper() == "NEWS"
+    texts = _texts(item) if free_text else []
     # #274: a normative act's subject is prose too ("leilões de Swap Cambial Tradicional"), even
     # though its source tag ("BCB", "CVM") is shared with structured datasets (IF.data, funds).
     # Treated as structured, it let UNVETTED discovery entities' bare words — SWAP, PRAZO and
@@ -703,6 +852,15 @@ def resolve_entities(item: dict[str, Any]) -> list[str]:
         )
         if not kinds:
             continue
+        # #431: a name shared with something else needs a second clue in the press. Only the bare
+        # name is in question: "Neon Pagamentos", "StoneCo" or a ticker still say who it is.
+        brand = _SHARED_BRANDS.get(entity_id) if news else None
+        if brand and "strong" not in kinds:
+            rest = [a for a in aliases if a.upper().strip() != brand.name]
+            if "distinct" not in _match_kinds(rest, blob, blob_nospace, trusted=trusted, ambiguous_tokens=ambig):
+                if not _shared_brand_named(brand, item):
+                    continue
+                kinds = {"distinct"}
         if entity_id in vehicles:
             # #416: discovery gave funds one loose word of their name as an alias (IMOBILIARIO,
             # PRIME, HIGH), and in a structured source that word claimed other funds' offers.
@@ -721,6 +879,8 @@ def resolve_entities(item: dict[str, Any]) -> list[str]:
         # structured assertion) is exempt.
         if free_text and "strong" not in kinds and _entity_source_only(aliases, blob):
             continue
+        if free_text and "strong" not in kinds and _tail_source_only(aliases, texts):
+            continue  # #431: "…, aponta Serasa", "… — Bloomberg News"
         if free_text and "strong" not in kinds and _model_code_only(aliases, blob):
             continue  # #276: "Denza B3" is a car, not the exchange
         # Attribution-role guard (issue #33): operator/data_provider/regulator

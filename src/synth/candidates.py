@@ -244,7 +244,7 @@ def extract_candidates(
                 # Attribute a single-entity alert to its subject so it "hits" that
                 # entity (filter/strips) instead of the generic "Sinal de concorrente";
                 # a genuinely multi-entity or entity-less seed stays unattributed.
-                "entity": seed_ents[0] if len(seed_ents) == 1 else None,
+                "entity": _card_entity(seed_ents, sources),
                 "entities": seed_ents,
                 "lenses": _lenses(sources),
                 "threat_score": threat,
@@ -277,6 +277,17 @@ def extract_candidates(
         reverse=True,
     )
     return candidates[:max_candidates]
+
+
+def _card_entity(seed_ents: list[str], sources: list[dict[str, Any]]) -> str | None:
+    """The one company a solo card is about: the seed's only company, or the only one that EVERY
+    headline names (#431: a leak told by four outlets, one of which also names a rival)."""
+    if len(seed_ents) == 1:
+        return seed_ents[0]
+    if len(sources) < 2 or not seed_ents:
+        return None
+    common = set(seed_ents).intersection(*(_entities_of(s) for s in sources))
+    return common.pop() if len(common) == 1 else None
 
 
 def _has_change(cand: dict[str, Any]) -> bool:

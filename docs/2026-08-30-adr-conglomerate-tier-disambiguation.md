@@ -112,3 +112,23 @@ the subsidiary's own (Bradescard), a full legal name and a fund ticker stay with
   parent's card carries `group_event_for` and the app labels it "evento do grupo". It gets no
   watchlist boost and no alert.
 - Rows are cleaned with `scripts/parent_brand_cleanup.py` (dry run, backup, journal).
+
+## Addendum 2026-12-25 — who a press headline is about (#431)
+
+Three rules in `src/synth/entities.py`, for `source: News` only (official acts keep the plain rule):
+
+1. **Shared names** (`_SHARED_BRANDS`: Cielo, Neon, Stone, XP, Caixa, BB, Nomad, Genial, Previ, Pier, BMG, Bloomberg).
+   The bare name counts when three things agree: the word before it is not part of another name ("Sean Stone",
+   "Gemini 4 Neon"), nothing points to the other thing (`other`, `after`), and the headline has a second clue
+   (a sector word, a place, R$). A full name or ticker still decides alone.
+2. **Cited sources.** "…, aponta X", "…, segundo estudo da X", "— X News": X is the source, not the subject. A chief
+   executive or director speaks for the company ("diz CEO do X"), so X stays. "Dados da X" in a leak is the news itself.
+3. **Solo press cards** carry the one company that every headline names.
+
+A subsidiary whose label is the parent's name plus "Brasil" gives that form to the parent (#428 rule, by data).
+
+Measured over 90 days, 15,557 headlines: 542 company links dropped, 221 added. Of 195 added links read one by one,
+194 were right (the other is fixed and tested). To add a shared name, add a row to `_SHARED_BRANDS` and a test, then run
+`scripts/press_subject_cleanup.py` and `scripts/card_brief_backfill.py` on the stored cards.
+
+Known limit: a company quoted at the end about itself ("…, diz X") also loses the link.
