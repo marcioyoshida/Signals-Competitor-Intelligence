@@ -1089,7 +1089,9 @@
         <span class="exc__date">${esc(U.fmtDate(c.date))}</span>
         <span class="spacer" style="flex:1"></span>${infer}${noSrc}
       </div>
-      <div class="exc__body">${U.linkifyNarrative(c.narrative, model)}</div>
+      <div class="exc__body">${c.brief && c.brief.what
+        ? esc(c.brief.what) + (c.brief.why ? `<br><b>Por que importa (inferência):</b> ${esc(c.brief.why)}` : "")
+        : U.linkifyNarrative(c.narrative, model)}</div>
       ${footer}
       ${changePanel(c)}
     </div>`;

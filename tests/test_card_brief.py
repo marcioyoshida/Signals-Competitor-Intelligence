@@ -191,3 +191,12 @@ def test_a_filing_without_a_title_does_not_break_a_fund_card():
     f = {"id": "x1", "_lens": "fatos", "company": "ABCD11 FII", "doc_type": "Fato Relevante", "subject": "Assembleia Geral",
          "date": TODAY, "is_new": True}
     assert B.build([f], today=TODAY, label="ABCD11", vehicle=True)["what"]
+
+
+def test_the_source_list_starts_with_the_source_of_the_fact():
+    """On 49 of 157 real cards the longer text had not cited it."""
+    from pathlib import Path
+
+    site = Path(__file__).resolve().parents[1] / "src/dashboard/site"
+    assert "f.brief.citations) || []).concat(f.citations" in (site / "v2/app.js").read_text()
+    assert "c.brief.citations) || []).concat(c.citations" in (site / "sample/index.html").read_text()

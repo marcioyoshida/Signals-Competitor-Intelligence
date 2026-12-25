@@ -76,10 +76,12 @@
       entries.push({ n, url, label: label || sourceLabel(url), via: via || "" });
       return n;
     };
-    (f.citations || []).forEach((c) => { if (isHttp(c.url)) add(c.url, c.label, c.via); });
+    // #417: the source of "o que aconteceu" comes first; the longer text may not have cited it
+    const cites = ((f.brief && f.brief.citations) || []).concat(f.citations || []);
+    cites.forEach((c) => { if (isHttp(c.url)) add(c.url, c.label, c.via); });
     // #290: a structured BCB record (id only, no URL) links to its public dataset page, so a card
     // built from open data still names and links its source. Several ids of one dataset share a line.
-    (f.citations || []).forEach((c) => {
+    cites.forEach((c) => {
       const d = !isHttp(c.url) && DATASET_PAGES[String(c.id || "").split(":")[0]];
       if (d) add(d[1], d[0], "dados abertos");
     });

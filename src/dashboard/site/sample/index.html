@@ -206,7 +206,7 @@ function render(feed) {
   } else {
     el.innerHTML = cards.map(c => {
       const s = Number(c.threat_score || 0);
-      const cite = (c.citations || [])[0];
+      const cite = ((c.brief && c.brief.citations) || []).concat(c.citations || []).find(x => x.url);
       return `<article class="card ${sev(s)}">
         <h3>${esc(c.entity_label || c.entity || c.kind || "Sinal")}</h3>
         <div class="sub">
