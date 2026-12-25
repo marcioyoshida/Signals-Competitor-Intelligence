@@ -335,6 +335,10 @@ def get_tenant_config(tenant_id: str | None, *, table: Any | None = None) -> dic
         # Live 2026-11-02 this field was dropped here, so an override never took effect.
         "api_quota_tokens": int(item["api_quota_tokens"]) if item.get("api_quota_tokens") else None,
         "custom_domain": item.get("custom_domain") or None,   # #306
+        # #164/#257: the client's sign-in policy. session_api clamps both; dropped here until
+        # 2026-12-25, so a limit set on the row never applied. None = Onça's default.
+        "session_idle_days": item.get("session_idle_days"),
+        "app_lock_minutes": item.get("app_lock_minutes"),
         # #424: this client's own decision time before Onça, in hours (None = never recorded)
         "tdr_baseline_hours": float(item["tdr_baseline_hours"]) if item.get("tdr_baseline_hours") else None,
     }

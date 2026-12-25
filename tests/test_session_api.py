@@ -274,3 +274,22 @@ def test_token_timeout_outlasts_cognito_trigger_retries_and_fits_the_lambda():
     block = app[app.index('"OncaSessionApi"'):app.index('"OncaSessionApi"') + 600]
     lam = int(re.search(r"timeout=Duration\.seconds\((\d+)\)", block).group(1))
     assert connect + read < lam < 30
+
+
+def test_a_limit_on_the_stored_row_reaches_the_reply(monkeypatch):
+    """#435: get_tenant_config dropped both fields, and every other test here stubs it."""
+    from decimal import Decimal
+
+    from src.dashboard import tenant_config as tc
+
+    class Tenants:
+        def get_item(self, Key):
+            return {"Item": {"tenant_id": Key["tenant_id"], "tier": "saas", "modules": ["banking"],
+                             "session_idle_days": Decimal(2), "app_lock_minutes": Decimal(5)}}
+
+    monkeypatch.undo()
+    monkeypatch.setattr(tc, "_table", lambda table=None: Tenants())
+    resp = sa._session_reply(_jwt({"sub": "u1", "custom:tenant": "acme"}), "RT", 3600)
+    body = json.loads(resp["body"])
+    assert body["idle_days"] == 2 and body["app_lock_minutes"] == 5
+    assert "Max-Age=172800" in resp["cookies"][0]
