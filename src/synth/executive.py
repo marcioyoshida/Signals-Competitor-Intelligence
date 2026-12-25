@@ -19,6 +19,7 @@ import re
 from itertools import zip_longest
 from typing import Any
 
+from src.synth import card_brief
 from src.synth.regulatory import _INDUSTRY_PT
 from src.synth.fmt_br import num, pct, pp, signed, signed_pct
 from src.synth.text_pt import pt_count
@@ -175,7 +176,7 @@ def _headline(card: dict[str, Any]) -> dict[str, Any]:
         "threat_score": card.get("threat_score"),
         "is_alert": bool(card.get("is_alert")),
         "industries": card.get("industries") or [],
-        "title": _clip(card.get("narrative"), 240),
+        "title": _clip((card.get("brief") or {}).get("what") or card.get("narrative"), 240),
     }
 
 
@@ -562,9 +563,16 @@ def build_cso_weekly(feed: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any
         # a routine commodity rate update never outranks a named strategic move on raw threat alone.
         ranked = sorted(rc, key=lambda c: (_priority_rank_tier(c), bool(c.get("is_alert")), _threat(c), _blast(c)),
                         reverse=True)
+        if any("hoje" in c for c in rc):      # #417: a priority must say why it matters
+            ranked = card_brief.one_per_story(sorted(
+                (c for c in rc if (c.get("brief") or {}).get("why")), key=lambda c: (_threat(c), _blast(c)), reverse=True))
+            named: set[str] = set()           # one priority per company
+            ranked = [c for c in ranked if not c.get("entity") or c["entity"] not in named and not named.add(c["entity"])]
         top = []
         for c in ranked[:3]:
             h = _headline(c)
+            if c.get("brief"):
+                h["brief"] = {k: c["brief"].get(k) for k in ("what", "why", "consider", "score_line")}
             h["so_what"] = _CLASS_LABEL.get(_priority_class(c), "Movimento competitivo")
             h["decision"] = _priority_decision(c)
             top.append(h)

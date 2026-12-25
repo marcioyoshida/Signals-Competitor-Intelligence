@@ -21,7 +21,7 @@ import boto3
 from src.dashboard.topics import topic_options, topics_of
 from src.synth.narrative_guards import strip_internal_ids as _strip_internal_ids
 from src.ingest import capital_social
-from src.synth import macro_correlate
+from src.synth import card_brief, macro_correlate
 
 
 def _strip_ids(text: str) -> str:
@@ -514,6 +514,9 @@ def _project_item(n: dict[str, Any]) -> dict[str, Any]:
         "threat_score": tscore,
         "threat_factors": tfactors,
         "threat_score_note": n.get("threat_score_note"),
+        # #417: three short parts; only emitted while the switch is on (card_brief.finish)
+        **({"brief": n.get("brief"), "index_facts": {k: n[k] for k in ("days_since_last", "mean_gap_days") if k in n}}
+           if card_brief.enabled() else {}),
         # #280: published narratives restated internal source keys ("código CVM
         # cvm:fiagro:…:pl") — stripped here too, so stored narratives are clean on the next build.
         "narrative": _strip_ids(n.get("narrative") or ""),
@@ -1028,6 +1031,11 @@ def build_feed(
         key=lambda x: (x["date"], x["threat_score"]), reverse=True,
     )
 
+    if card_brief.enabled():
+        card_brief.finish(feed_items)
+        for x in feed_items:
+            x.pop("index_facts", None)
+
     # CSO dimension 3 (O3 follow-on, #138): a deterministic, template-generated
     # macro-correlation note on narratives that land near a known macro event —
     # see macro_correlate.py's docstring for why this doesn't need the propose->vet
@@ -1499,6 +1507,8 @@ def derive_sample_feed(
     cards = sorted(
         out.get("feed") or [], key=lambda c: str(c.get("date") or ""), reverse=True
     )
+    if any("hoje" in c for c in cards):      # #417: a stranger sees only cards that say why they matter
+        cards = card_brief.one_per_story([c for c in cards if (c.get("brief") or {}).get("why")]) or cards
     kept = cards[: max(0, int(limit))]
     shown: set[str] = set()
     for c in kept:

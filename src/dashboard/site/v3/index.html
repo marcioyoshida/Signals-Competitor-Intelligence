@@ -108,6 +108,13 @@
   .exrow .ttl-more:hover { color:var(--ink); }
   .exrow .ttl-more:focus-visible { outline:2px solid var(--primary); outline-offset:2px; border-radius:var(--r-sm); }
   .exrow .ttl-more[hidden] { display:none; }
+  .exrow .ttl:has(.why) { -webkit-line-clamp:12; }
+  .exrow .why { display:block; margin-top:4px; color:var(--ink); }
+  .brief h3 { margin:var(--s3) 0 2px; font-size:var(--fs-sm); font-weight:650; color:var(--ink); }
+  .brief p { margin:0; line-height:1.5; color:var(--ink-2); }
+  .brief .brief-score { margin-top:var(--s3); color:var(--muted); font-size:var(--fs-sm); }
+  .brief details { margin-top:var(--s3); }
+  .brief summary { cursor:pointer; color:var(--muted); font-size:var(--fs-sm); }
   .exrow .dt, .exrow .meta, .exrow .heat, .exrow .badge { margin-top:1px; }
   .exrow .dt { color:var(--muted); font-size:var(--fs-micro); min-width:64px; font-variant-numeric:tabular-nums; }
   .exrow .meta { color:var(--muted); font-size:var(--fs-micro); font-variant-numeric:tabular-nums; }
@@ -2178,13 +2185,13 @@ function deadlineTxt(n) {
 }
 // threat_score is already 0–100 — U.heat() is a 0..1 CONFIDENCE formatter that multiplies by
 // 100, so feeding it a raw threat score produced nonsense 4-digit "percentages" (e.g. 65 -> 6500%).
-function threatChip(score) {
+function threatChip(score, line) {
   // panels carry the feed's 0–1 threat_score (executive._headline) — scale it like
   // executive._threat does, or every chip rounds to 0/1
   const v = Number(score) || 0;
   const s = Math.round(v <= 1 ? v * 100 : v);
   const [cls] = bandThreat(s, 65, 40);
-  return `<span class="badge badge--${cls}" title="nível de ameaça do sinal, de 0 a 100">ameaça ${s}</span>`;  // #411: say what the number is
+  return `<span class="badge badge--${cls}" title="${U.esc(line || "nível de ameaça do sinal, de 0 a 100")}">ameaça ${s}</span>`;  // #411: say what the number is
 }
 
 // #428: a followed subsidiary sees its parent's events as group events, never as its own.
@@ -2199,10 +2206,10 @@ function rowsCard(list) {
   return list.map(r => `<div class="exrow" data-id="${U.esc(r.id)}">
     ${dCell(r.date)}
     <span class="ent" title="${U.esc((r.watched ? "Meu concorrente · " : "") + (r.entity_label || r.label || "—"))}">${r.watched ? `<span class="watch-star" aria-label="meu concorrente">★</span>` : ""}${U.esc(r.entity_label || r.label || "—")}</span>
-    <span class="ttl" title="${U.esc(r.title || "")}">${U.esc(r.title || "")}</span>
+    <span class="ttl" title="${U.esc(r.title || "")}">${U.esc(r.title || "")}${r.why ? `<span class="why">Por que importa: ${U.esc(r.why)}</span>` : ""}</span>
     ${(r.group_event_for || []).length ? `<span class="meta" title="${U.esc(groupTxt(r))}">evento do grupo</span>` : ""}
     ${r.macro_note && r.macro_note.text ? `<span class="macro-note-dot" title="${U.esc(r.macro_note.text)}">◐</span>` : ""}
-    ${r.threat_score != null ? threatChip(r.threat_score) : ""}</div>`).join("");
+    ${r.threat_score != null ? threatChip(r.threat_score, r.score_line) : ""}</div>`).join("");
 }
 function rowsReg(list, emptyMsg) {
   list = (list || []).filter(inSector);
@@ -4235,20 +4242,29 @@ function hojeBaseline(officer) {
 const HOJE_LENSES = { cro: ["regulatory", "dou", "cvm_normas"], cco: ["sanctions", "antitrust", "reputation"],
                       risk: ["distress", "solvency"],
                       cpo: ["ofertas", "entrants", "product"] };
+// #417: with a brief, a row is the cited fact plus why it matters; Hoje takes only cards that can say why.
 function cardRow(c) {
-  return { id: c.id, entity_label: c.entity_label || c.subject_label, date: c.date, threat_score: c.threat_score,
-           industries: c.industries, watched: !!c.watched, group_event_for: c.group_event_for, title: clipW(c.narrative || c.subject_label, 170) };
+  const b = c.brief || {};
+  return { why: b.what ? b.why : null, score_line: b.score_line, id: c.id, entity_label: c.entity_label || c.subject_label, date: c.date, threat_score: c.threat_score,
+           industries: c.industries, watched: !!c.watched, group_event_for: c.group_event_for, title: b.what ? clipW(b.what, 170) : clipW(c.narrative || c.subject_label, 170) };
 }
 function hojeAlerts(officer, since) {
   const lenses = HOJE_LENSES[officer];
   const sinceMs = Date.parse(since);
   const fresh = (x) => { const t = Date.parse(x.run_at || x.date || ""); return !isNaN(t) && t > sinceMs; };
-  const cards = (DATA.feed || []).filter(c => c.is_alert && inSector(c) && fresh(c) &&
+  const toHoje = (c) => c.hoje !== undefined ? c.hoje : c.is_alert;
+  const cards = (DATA.feed || []).filter(c => toHoje(c) && inSector(c) && fresh(c) &&
     (!lenses || (c.lenses || []).some(l => lenses.indexOf(l) !== -1) ||
      (officer === "cro" && String(c.kind || "").indexOf("regulatory") === 0)));
   // #302: rank_score = threat × the tenant's weights (watchlist first); the chip still shows the threat
   const rk = (c) => c.rank_score != null ? c.rank_score : (c.threat_score || 0);
   cards.sort((a, b) => rk(b) - rk(a));
+  // one row per event, and none for an event the reader already had on an earlier visit
+  const told = new Set((DATA.feed || []).filter(c => c.story && c.hoje && inSector(c) && !fresh(c)).map(c => c.story));
+  for (let i = 0; i < cards.length; i++) {
+    const s = cards[i].story; if (!s) continue;
+    if (told.has(s)) cards.splice(i--, 1); else told.add(s);
+  }
   const sev = (officer === "cso" || officer === "cro")
     ? (((EX.cro || {}).panels || {}).sector_events || []).filter(e => (e.severity === "critical" || e.severity === "high") && inSectorStrict(e) && String(e.date || "") >= since.slice(0, 10))
     : [];
@@ -4262,7 +4278,8 @@ function hojePriorities(officer) {
     const seen = new Set();
     return (w.top_priorities || []).filter(p => !seen.has(p.id) && seen.add(p.id)).slice(0, 3)
       .map(p => ({ id: p.id, entity_label: p.entity_label, date: p.date, threat_score: p.threat_score,
-                   industries: p.industries, title: (p.decision && p.decision.text) || p.title }));
+                   industries: p.industries, why: p.brief && p.brief.why, score_line: p.brief && p.brief.score_line,
+                   title: (p.brief && p.brief.what && clipW(p.brief.what, 170)) || (p.decision && p.decision.text) || p.title }));
   }
   return (((EX[officer] || {}).panels || {}).recommendations || []).filter(inSector).slice(0, 3)
     .map(r => ({ id: r.evidence_id, title: r.text, industries: r.industries, date: null, entity_label: HZ_LABEL[r.horizon] || r.horizon }));
@@ -4907,12 +4924,22 @@ function bindRows(el) {
 const LENS_LABEL = { regulatory: "regulatório", news: "imprensa", market: "mercado", pricing: "preço", ofertas: "ofertas",
   entrants: "novos entrantes", fatos: "fato relevante", funds: "fundos", dou: "Diário Oficial", sanctions: "sanções",
   antitrust: "antitruste", distress: "insolvência", reputation: "reputação", product: "produto", pix: "Pix", juros: "juros" };
+function briefHtml(b, full) {
+  const part = (h, t) => t ? `<h3>${h}</h3><p>${U.esc(t)}</p>` : "";
+  return `<div class="brief">` + part("O que aconteceu", b.what) +
+    part(b.why ? "Por que importa (inferência)" : "Por que importa",
+         b.why || (b.why_basis === "index" ? "Este é um índice calculado pela Onça, sem fato novo: não permite dizer o efeito para o setor."
+                                           : "A fonte não permite dizer o efeito para o setor.")) +
+    part("O que considerar", b.consider) +
+    (b.score_line ? `<p class="brief-score">Pontuação ${U.esc(b.score_line)}</p>` : "") +
+    `<details><summary>${b.others ? `Texto completo, com mais ${pl(b.others, "sinal", "sinais")}` : "Texto completo"}</summary><div class="callout">${full}</div></details></div>`;
+}
 function cardDetail(c) {
   const model = U.citationModel(c);
   const body = U.linkifyNarrative(c.narrative || "", model);   // also registers inline URLs as sources
   const secs = (c.industries || []).map(s => `<span class="chip">${U.esc(Ctx.indLabel(s))}</span>`).join("");
   const lenses = (c.lenses || []).map(l => LENS_LABEL[l] || humanize(l)).slice(0, 3);
-  const thr = c.threat_score != null ? threatChip(c.threat_score) : "";
+  const thr = c.threat_score != null ? threatChip(c.threat_score, c.brief && c.brief.score_line) : "";
   // #290: a derived indicator with nothing to cite (silence: the ABSENCE of signals) is not an
   // unsourced fact — say what it is instead of warning that a source is missing.
   const derivedOnly = c.mode === "derived" && !model.entries.length;
@@ -4930,7 +4957,7 @@ function cardDetail(c) {
       ? `<p class="hd-note dsrc-derived" style="margin-top:var(--s3)">Indicador calculado pela Onça a partir das fontes monitoradas (por exemplo, a ausência de sinais) — não há uma fonte única a citar.</p>`
       : `<p class="hd-note" style="margin-top:var(--s3)">Este cartão não traz link para a fonte original — trate como não verificado.</p>`;
   const grp = (c.group_event_for || []).length ? `<p class="hd-note">${U.esc(groupTxt(c))}</p>` : "";
-  return meta + grp + `<div class="callout">${body}</div>` + src;
+  return meta + grp + (c.brief && c.brief.what ? briefHtml(c.brief, body) : `<div class="callout">${body}</div>`) + src;
 }
 function inspect(id) {
   if (String(id || "").indexOf("sector_event:") === 0 && inspectSectorEvent(id)) return;

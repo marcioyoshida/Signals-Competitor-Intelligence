@@ -23,6 +23,8 @@ import datetime as dt
 import re
 from typing import Any, Callable
 
+from src.synth import card_brief
+
 WATCHLIST_MAX = 25
 WATCH_BOOST_DEFAULT = 1.5
 WATCH_BOOST_RANGE = (1.0, 5.0)
@@ -175,8 +177,8 @@ def watch_events(scoped: dict[str, Any], watchlist: list[str], *, now: dt.date |
     if not ws:
         return []
     floor = ((now or dt.date.today()) - dt.timedelta(days=window_days)).isoformat()
-    return [("watch", str(c["id"])) for c in scoped.get("feed") or []
-            if c.get("is_alert") and c.get("id") and str(c.get("date") or "") >= floor
+    return [("watch", str(c["id"])) for c in card_brief.one_per_story(scoped.get("feed") or [])
+            if card_brief.reaches_reader(c) and c.get("id") and str(c.get("date") or "") >= floor
             and card_entities(c) & ws]
 
 
@@ -189,14 +191,19 @@ def digest_part(scoped: dict[str, Any], watchlist: list[str], *, today: str, day
         return None
     floor = (dt.date.fromisoformat(today) - dt.timedelta(days=days)).isoformat()
     cards = [c for c in scoped.get("feed") or []
-             if c.get("is_alert") and str(c.get("date") or "") >= floor and card_entities(c) & ws]
+             if card_brief.reaches_reader(c) and str(c.get("date") or "") >= floor and card_entities(c) & ws]
     if not cards:
         return None
     cards.sort(key=lambda c: -_ts(c))
+    cards = card_brief.one_per_story(cards)
     label = {r.get("entity"): r.get("label") for r in scoped.get("entities") or []}
     lines = []
     for c in cards[:limit]:
         who = c.get("entity_label") or label.get(c.get("entity")) or c.get("subject_label") or ""
+        brief = card_brief.as_text(c.get("brief"))
+        if brief:
+            lines.append(f"{who}: {brief}" if who else brief)
+            continue
         text = re.sub(r"\s+", " ", str(c.get("narrative") or "")).strip()
         lines.append(f"{who}: {text[:180]}" if who else text[:200])
     names = [label.get(e) or e for e in watchlist if e in label][:6]

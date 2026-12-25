@@ -627,6 +627,9 @@ class OncaPrototypeStack(Stack):
                 # (now un-burned, #23) news never surfaced and they read silent.
                 # Comfortably within the 5-min synth budget at nova-lite cost.
                 "ONCA_SYNTH_MAX_CANDIDATES": "30",
+                # #417: three-part cards and event-based scores. Off until the owner has read the
+                # 30-card comparison; going live also needs scripts/card_brief_backfill.py.
+                "ONCA_CARD_BRIEF": "0",
                 # Live synthesis on: Titan V2 embed quota (60 RPM, approved
                 # 2026-08-10) unblocked KB ingestion; nova-lite Converse + KB
                 # Retrieve verified against this account 2026-08-13.
@@ -2881,6 +2884,7 @@ class OncaPrototypeStack(Stack):
         # SendRawEmail (List-Unsubscribe headers) is already on feed_fn's role.
         feed_fn.add_environment("ONCA_PUSH_TABLE", push_table.table_name)
         feed_fn.add_environment("ONCA_TENANT_CONFIG_TABLE", tenant_config_table.table_name)
+        feed_fn.add_environment("ONCA_CARD_BRIEF", "0")   # #417: switch together with OncaSynthesisLambda
         feed_fn.add_environment("ONCA_SECTOR_DIGEST", "true")
         push_table.grant_read_write_data(feed_fn)   # #167 counters (read) + digest tokens/last_sent
         tenant_config_table.grant_read_data(feed_fn)

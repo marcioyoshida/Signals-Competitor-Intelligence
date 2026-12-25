@@ -41,6 +41,8 @@ import json
 import os
 from typing import Any, Callable
 
+from src.synth import card_brief
+
 _SECRET_ID = "/onca/api-key"  # SSM SecureString (#292); was Secrets Manager
 _TOKEN_CACHE: dict[str, str | None] = {}
 
@@ -80,6 +82,9 @@ def _priority_lines(top: list[dict[str, Any]]) -> list[str]:
     out: list[str] = []
     for p in top[:3]:
         dec = p.get("decision") or {}
+        if p.get("brief"):
+            out.append(f"[{p.get('so_what') or '—'}] {p.get('entity_label') or '—'} — {card_brief.as_text(p['brief'])}")
+            continue
         out.append(f"[{p.get('so_what') or '—'}] {p.get('entity_label') or '—'} — "
                     f"{dec.get('text') or (p.get('title') or '')[:100]}")
     return out

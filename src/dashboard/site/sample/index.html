@@ -175,6 +175,13 @@ function renderGate(feed) {
       `<ul>${secs.map(t => `<li>${t}</li>`).join("")}</ul>` : "");
 }
 
+// #417: o que aconteceu / por que importa / o que considerar, and the score in one line
+function parts(b) {
+  const p = (h, t) => t ? `<p><strong>${h}</strong> ${esc(t)}</p>` : "";
+  return p("O que aconteceu:", b.what) +
+    p(b.why ? "Por que importa (inferência):" : "Por que importa:", b.why || "A fonte não permite dizer o efeito para o setor.") +
+    p("O que considerar:", b.consider) + p("Relevância:", b.score_line);
+}
 function render(feed) {
   const slug = feed.sample_of || "real-estate-funds";
   const label = LABELS[slug] || slug;
@@ -187,7 +194,7 @@ function render(feed) {
   // #399: count what the page shows — "Alertas" read 0 (the latest day's alerts) beside 4 cards marked alerta
   const shown = feed.feed || [];
   document.getElementById("kpis").innerHTML = [
-    ["Sinais na amostra", shown.length], ["Alertas na amostra", shown.filter(c => c.is_alert).length],
+    ["Sinais na amostra", shown.length], ["Alertas na amostra", shown.filter(c => c.is_alert && (!c.brief || c.threat_score >= 0.65)).length],
     ["Entidades", k.entities_tracked], ["Fontes", k.sources],
   ].map(([l, n]) => `<div class="kpi"><div class="n">${n ?? 0}</div><div class="l">${esc(l)}</div></div>`).join("");
 
@@ -205,9 +212,9 @@ function render(feed) {
         <div class="sub">
           <span>${esc(fmtDate(c.date))}</span>
           <span class="score" title="relevância do sinal no setor, de 0 a 100 (não é nota de risco)">relevância ${Math.round(s * 100)}/100</span>
-          ${c.is_alert ? '<span class="alert">● alerta</span>' : ""}
+          ${!c.is_alert ? "" : !c.brief || s >= 0.65 ? '<span class="alert">● alerta</span>' : "<span>novidade</span>"}
         </div>
-        <p>${linkify(String(c.narrative || "").replace(/\bSources?:\s*/g, "Fonte: ").replace(/\s*\[NOVO\]/g, ""))}</p>
+        ${c.brief && c.brief.what ? parts(c.brief) : `<p>${linkify(String(c.narrative || "").replace(/\bSources?:\s*/g, "Fonte: ").replace(/\s*\[NOVO\]/g, ""))}</p>`}
         <div class="foot">
           ${cite && cite.url ? `<a class="cite" href="${esc(cite.url)}" target="_blank" rel="noopener">fonte: ${esc(cite.label || srcName(cite.url))} ↗</a>` : ""}
         </div>

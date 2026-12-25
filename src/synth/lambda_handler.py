@@ -5,7 +5,7 @@ import json
 import os
 from typing import Any
 
-from src.synth import candidates, digest_io, synthesize
+from src.synth import bedrock_llm, candidates, card_brief, digest_io, synthesize
 
 
 def _commit_news_seen(digest: dict[str, Any]) -> int:
@@ -44,6 +44,10 @@ def _update_distress(digest: dict[str, Any]) -> dict[str, Any]:
     except Exception as exc:  # pragma: no cover - best-effort; never crash synth
         print(f"Warning: distress update skipped: {exc}")
         return {"new_events": 0, "records": 0}
+
+
+def _brief_ask(prompt: str, system: str) -> str | None:
+    return bedrock_llm.converse(prompt, model_id=bedrock_llm.DEFAULT_SYNTH_MODEL, system=system, max_tokens=200)
 
 
 def _registry_entities() -> list[dict[str, Any]]:
@@ -141,10 +145,15 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     # false "nexus" (e.g. a Nomad points promo "linked" to an Open Finance
     # manual). Grounding must use the entity's *own* signals, not neighbours; if
     # reintroduced, KB context must stay out of sources/citations/source_ids.
+    briefs = card_brief.enabled()      # #417: dark until the owner has read the 30-card comparison
+    meta = {e.get("entity_id"): e for e in _registry_entities()} if briefs else {}
     for cand in cands:
         result = synthesize.synthesize_candidate(cand, use_llm=use_llm)
         if not result:
             continue
+        if briefs:
+            card_brief.attach(result, cand.get("sources") or [], meta=meta.get(result.get("entity")),
+                              ask=_brief_ask if use_llm else None)
         key = digest_io.write_narrative(result)
         if key:
             keys.append(key)
