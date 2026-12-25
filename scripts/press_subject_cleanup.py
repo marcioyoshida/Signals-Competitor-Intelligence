@@ -5,7 +5,7 @@ A card is stored with the company it was given that day. For each press card of 
   * no headline names the card's company any more and nothing else supports it, or the headlines
     are about the other thing with that name -> the card moves to the backup prefix;
   * otherwise the headlines that do not name it leave the card (its filings stay);
-  * a solo card without a company whose headlines all name one -> it gets that company.
+  * a solo card without a company whose seed, or every headline, names one -> it gets that company.
 Run card_brief_backfill.py --apply afterwards, then Threads and FeedBuilder once.
 
     AWS_PROFILE=... ONCA_ENTITIES_TABLE=... python scripts/press_subject_cleanup.py --bucket B
@@ -44,9 +44,14 @@ def decide(card: dict, news: dict[str, set[str]], cited: frozenset[str] | set[st
     if card.get("kind") not in KINDS or not known:
         return "keep", None
     if not entity:
-        common = set.intersection(*(news[i] for i in known))
-        if card["kind"] != "competitor:news" or len(known) != len(ids) or len(common) != 1:
+        # as candidates._card_entity: the seed's only company, else the only one every headline names
+        # (the other sources of such a card are Pix figures, which name no one)
+        common = news.get(ids[0]) or set()
+        if len(common) != 1:
+            common = set.intersection(*(news[i] for i in known))
+        if card["kind"] != "competitor:news" or len(common) != 1:
             return "keep", None
+        common = set(common)
         name = common.pop()
         return "name", {**card, "entity": name, "entities": [name]}
     off = [i for i in known if entity not in news[i]]

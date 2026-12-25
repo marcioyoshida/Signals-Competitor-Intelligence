@@ -129,7 +129,8 @@ def test_stored_cards_follow_the_same_rules():
     assert act == "trim" and new["source_ids"] == ["a", "filing"]
     act, new = decide(card(["c", "d"], None, "competitor:news"), news)
     assert act == "name" and new["entity"] == "neon"
-    assert decide(card(["c", "b"], None, "competitor:news"), news)[0] == "keep"
+    assert decide(card(["c", "pix:1"], None, "competitor:news"), news)[0] == "name"
+    assert decide(card(["b", "c"], None, "competitor:news"), news)[0] == "keep"
     assert decide(card(["filing"], "cielo"), news)[0] == "keep"
 
 
