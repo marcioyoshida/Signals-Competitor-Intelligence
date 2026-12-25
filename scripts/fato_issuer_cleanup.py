@@ -13,6 +13,8 @@ afterwards, then Threads and FeedBuilder once.
 
     AWS_PROFILE=... ONCA_ENTITIES_TABLE=... python scripts/fato_issuer_cleanup.py --bucket B
     ... --apply --backup ops/backup/issue-430-DATE
+    ... --recheck --apply --backup ops/backup/issue-430-DATE   # after a registry fix: re-decide
+                                                              # the backed-up cards, restore kept ones
 
 Prints aggregates only. The untouched copy of every changed card stays under --backup."""
 from __future__ import annotations
@@ -64,7 +66,10 @@ def main() -> int:
     ap.add_argument("--days", type=int, default=91)
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--backup", help="prefix for the untouched copies (required with --apply)")
+    ap.add_argument("--recheck", action="store_true", help="re-decide the cards under --backup")
     a = ap.parse_args()
+    if a.recheck and not a.backup:
+        ap.error("--recheck needs --backup")
     if a.apply and not a.backup:
         ap.error("--apply needs --backup")
     import boto3
@@ -81,9 +86,14 @@ def main() -> int:
 
     floor = (dt.date.today() - dt.timedelta(days=a.days)).isoformat()
     with ThreadPoolExecutor(24) as ex:
-        cards = [k for k in keys("narratives/") if k.split("/")[1] >= floor]
-        docs = [(k, d) for k, d in zip(cards, ex.map(get, cards))
-                if isinstance(d, dict) and any(str(i).startswith(PREFIX) for i in d.get("source_ids") or [])]
+        bprefix = f"{(a.backup or '').strip('/')}/"
+        if a.recheck:   # the untouched copies, keyed by the live key they came from
+            cards = list(keys(bprefix))
+            docs = [(k[len(bprefix):], d) for k, d in zip(cards, ex.map(get, cards))]
+        else:
+            cards = [k for k in keys("narratives/") if k.split("/")[1] >= floor]
+            docs = [(k, d) for k, d in zip(cards, ex.map(get, cards))
+                    if isinstance(d, dict) and any(str(i).startswith(PREFIX) for i in d.get("source_ids") or [])]
         items: dict[str, dict] = {}
 
         def walk(x):
@@ -123,6 +133,14 @@ def main() -> int:
         def one(kd):
             k, d = kd
             act, newcard = decide(d, new)
+            if a.recheck:
+                if a.apply:
+                    if act == "move":
+                        s3.delete_object(Bucket=a.bucket, Key=k)
+                    else:
+                        s3.put_object(Bucket=a.bucket, Key=k, ContentType="application/json",
+                                      Body=json.dumps(newcard or d, ensure_ascii=False, indent=2).encode())
+                return act, k, d.get("kind")
             if a.apply and act in ("move", "trim"):
                 s3.copy_object(Bucket=a.bucket, Key=f"{a.backup.strip('/')}/{k}", CopySource={"Bucket": a.bucket, "Key": k})
                 if act == "move":
