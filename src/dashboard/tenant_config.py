@@ -446,7 +446,10 @@ _PREF_FIELDS = ("watchlist", "score_weights", "alert_prefs", "prefs_updated_at",
                 # #350: the external id the tenant's own Bedrock role trusts. Losing it on a
                 # re-put would break the client's trust policy, so it is carried like a pref.
                 "model_external_id",
-                "tdr_baseline_hours")   # #424: recorded once with the client; a re-put must keep it
+                "tdr_baseline_hours",   # #424: recorded once with the client; a re-put must keep it
+                # #426: board roles, once on, stay on; a re-put that dropped the flag would let
+                # every member record decisions again.
+                "roles_on")
 # #379: the operator-onboarding stamp {cohort, expires_on, by, at, request_id}. A re-put that
 # dropped it would turn a comp tenant into one the reports count as a customer, and one that
 # `onboard` expire/remove refuses to touch.
@@ -532,6 +535,19 @@ def set_model_admins(tenant_id: str, emails: list[str], *, table: Any | None = N
             raise KeyError(tenant_id) from None
         raise
     return clean
+
+
+def set_roles_on(tenant_id: str, *, table: Any | None = None) -> None:
+    """#426: board roles apply to this company account from now on (never switched off here)."""
+    _refuse_individual(tenant_id)
+    try:
+        _table(table).update_item(
+            Key={"tenant_id": str(tenant_id)}, UpdateExpression="SET roles_on = :t",
+            ConditionExpression="attribute_exists(tenant_id)", ExpressionAttributeValues={":t": True})
+    except Exception as exc:
+        if "ConditionalCheckFailed" in type(exc).__name__ or "ConditionalCheckFailed" in str(exc):
+            raise KeyError(tenant_id) from None
+        raise
 
 
 def ensure_model_external_id(tenant_id: str, *, table: Any | None = None) -> str:

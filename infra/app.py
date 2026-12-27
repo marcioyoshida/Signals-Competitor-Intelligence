@@ -221,6 +221,17 @@ class OncaPrototypeStack(Stack):
             removal_policy=RemovalPolicy.RETAIN,
         )
 
+        # #426: the people of a company account and their board roles (src/dashboard/roles.py):
+        # account + login, role, contact e-mail. Personal data: no point-in-time copies.
+        tenant_members_table = dynamodb.Table(
+            self,
+            "OncaTenantMembers",
+            partition_key=dynamodb.Attribute(name="tenant_id", type=dynamodb.AttributeType.STRING),
+            sort_key=dynamodb.Attribute(name="sub", type=dynamodb.AttributeType.STRING),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            removal_policy=RemovalPolicy.RETAIN,
+        )
+
         # THE SWITCH of #419. Off: preferences stay on the organisation's row, as before, and no
         # individual can be invited (invites.issue). It goes on in the SAME deploy that publishes
         # the privacy policy and terms describing it, after the owner approves the text.
@@ -3264,6 +3275,11 @@ class OncaPrototypeStack(Stack):
             _tbl.grant_read_write_data(act_fn)
         _person_prefs(act_fn, "dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:Query",
                       "dynamodb:DeleteItem")   # #419: save one's own, delete all of one's own
+        # #426 board roles: the gate reads the caller's role; team_status notes the caller; an
+        # administrador changes roles; deletion removes the caller's own row.
+        act_fn.add_environment("ONCA_TENANT_MEMBERS_TABLE", tenant_members_table.table_name)
+        tenant_members_table.grant(act_fn, "dynamodb:GetItem", "dynamodb:Query", "dynamodb:UpdateItem",
+                                   "dynamodb:DeleteItem")
         if google_idp:
             act_fn.add_environment("ONCA_FEDERATED_MAP_TABLE", federated_map_table.table_name)
             federated_map_table.grant_read_write_data(act_fn)

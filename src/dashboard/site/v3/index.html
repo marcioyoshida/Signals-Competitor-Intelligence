@@ -584,6 +584,22 @@
   .dc-by--agent { border-color:var(--warn); color:var(--warn); }
   .dc-agent { border-left:3px solid var(--warn); margin:0 var(--s3) var(--s3); padding-left:var(--s2); }
   .dc-hist, .dc-src { margin:0; padding:0 var(--s3) var(--s3) calc(var(--s3) + 1.2em); }
+  /* #426 board roles: a membro reads, asks and proposes; the record controls are not theirs */
+  body.role-membro .cap button[data-v], body.role-membro .traj-f button[data-tv],
+  body.role-membro .brd, body.role-membro .ocsel { display:none; }
+  body.role-membro .cap::after, body.role-membro .traj-f::after { content:"Quem registra a decisão: secretaria ou administrador";
+    font-size:var(--fs-meta); color:var(--muted); }
+  .dc-role { font-size:var(--fs-meta); font-weight:700; color:var(--ink-2); }
+  .tm-list { margin:0; padding:0; list-style:none; }
+  .tm-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px var(--s2); align-items:center;
+    padding:var(--s2) var(--s3); border-top:1px solid var(--border); }
+  .tm-row .tm-who { overflow-wrap:anywhere; }
+  .tm-row select { font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--border);
+    border-radius:8px; padding:4px 8px; min-height:36px; }
+  .tm-hand { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:var(--s2); padding:var(--s3); }
+  .tm-hand label { display:flex; flex-direction:column; gap:4px; }
+  .tm-hand select { font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--border);
+    border-radius:8px; padding:6px 8px; min-height:40px; }
   .dc-hist li, .dc-src li { margin:2px 0; overflow-wrap:anywhere; }
   .cs-form { display:flex; flex-direction:column; gap:var(--s2); padding:0 var(--s3) var(--s3); }
   .cs-form select, .cs-form textarea, .cs-gate select, .cs-gate textarea { font:inherit; color:var(--ink);
@@ -2158,6 +2174,7 @@ function boot() {
   sel.value = SECTOR;
   OFFICER = heldOfficer(hashOfficer() || OFFICER);
   document.body.classList.toggle("is-ind", isInd());
+  if (!isInd()) teamLoad();                                 // #426: the caller's board role
   document.getElementById("askPanel").hidden = isInd();   // also turns the "/" shortcut off
   if (VIEW === null) setView(initialView());
   if ((VIEW === "conselho" || VIEW === "decisoes") && isInd()) setView("hoje");
@@ -4500,7 +4517,11 @@ function conselhoPack(st) {
   }
   const options = ((run.synthesis || {}).options || []);
   let gate;
-  if (dec) {
+  if (!teamMayRecord()) {        // #426: a membro sees the decision, never the record controls
+    gate = `<div class="cs-gate"><p>${dec ? `<b>Decisão registrada:</b> ${U.esc(dec.choice)}${dec.option_id ? " · " + U.esc(dec.option_id) : ""}`
+      : `<b>Decisão do conselho</b> <span class="hd-note">· ainda não registrada</span>`}</p>
+      <p class="hd-note">Nesta conta, quem registra a decisão, a adoção e o resultado é a secretaria ou um administrador. Seu papel: membro.</p></div>`;
+  } else if (dec) {
     gate = `<div class="cs-gate"><p><b>Decisão registrada:</b> ${U.esc(dec.choice)}${dec.option_id ? " · " + U.esc(dec.option_id) : ""}</p>
       <div class="cs-row"><button class="cs-btn" data-cs="adopt" data-d="${U.esc(dec.decision_id)}">Adotada pelo conselho</button>
       <label class="hd-note" for="csOut">Resultado observado</label>
@@ -4873,7 +4894,8 @@ function decDetail(st) {
     d.person_text ? ["Texto aprovado pelo conselho", U.esc(d.person_text) + dcBy("person")] : null,
     ["Decisão", U.esc(d.verdict_label || "") + dcBy("person")],
     ["Fundamentação", (d.rationale ? U.esc(d.rationale) : "—") + dcBy("person")],
-    ["Registrada por", U.esc(d.recorded_by) + ` · ${U.esc(U.fmtDate(d.created_at))}`],
+    ["Registrada por", U.esc(d.recorded_by) + (d.recorded_role ? ` · <span class="dc-role">${U.esc(d.recorded_role)}</span>` : "") + ` · ${U.esc(U.fmtDate(d.created_at))}`],
+    ["Responsável", U.esc(d.owner || d.recorded_by) + (d.handed_over_at ? ` <span class="hd-note">· desde ${U.esc(U.fmtDate(d.handed_over_at))}</span>` : "")],
     ["Adotada pelo conselho", adopted],
     ["Resultado", res],
     ["Revisão", `${U.esc(U.fmtDate(d.review_at))} · <span class="dc-st dc-st--${U.esc(d.status)}">${U.esc(d.status_label)}</span>`],
@@ -4884,7 +4906,8 @@ function decDetail(st) {
   else if (st.board_pack_state === "expirado") agents += `<p class="hd-note" style="padding:0 var(--s3) var(--s3)">O briefing completo expirou (retenção de 90 dias). A decisão, a pergunta e as fontes continuam aqui.</p>`;
   const hist = (st.history || []).length ? `<ol class="dc-hist">` + st.history.map(h => `<li>${U.esc(U.fmtDate(h.at))} · ${U.esc(h.what)}` +
       (h.field && h.what !== "registrada" ? " · " + U.esc(h.field === "board_adopted" ? (h.new ? "sim" : "não") : String(h.new == null ? "" : h.new)) : "") +
-      (h.format ? ` · ${U.esc(String(h.format).toUpperCase())}` : "") + (h.by ? ` · ${U.esc(h.by)}` : "") + `</li>`).join("") + `</ol>`
+      (h.format ? ` · ${U.esc(String(h.format).toUpperCase())}` : "") + (h.by ? ` · ${U.esc(h.by)}` : "") +
+      (h.role ? ` (${U.esc(h.role)})` : "") + `</li>`).join("") + `</ol>`
     : `<p class="hd-note" style="padding:0 var(--s3) var(--s3)">Sem alterações registradas.</p>`;
   return `<h3 class="cs-h" style="padding:0 var(--s3)">O que as pessoas registraram</h3>${people}` +
     (agents ? `<h3 class="cs-h" style="padding:0 var(--s3)">Proposta dos agentes <span class="hd-note">(fica só no Onça)</span></h3>${agents}` : "") +
@@ -4926,6 +4949,11 @@ function renderDecisoes(el) {
   let html = hojeSec("dc-filtro", "Registro", data.total == null ? null : data.total, "filtrar e exportar", form) +
     hojeSec("dc-lista", "Decisões", rows.length || null, "mais recentes primeiro", list);
   if (DECS.det) html += hojeSec("dc-det", "Decisão", null, "como foi tomada", decDetail(DECS.det));
+  if (TEAM.data && TEAM.data.roles_on) {
+    html = `<p class="hd-note" style="margin:0 0 var(--s2)">Seu papel nesta conta: <span class="dc-role">${U.esc(TEAM.data.role_label || "membro")}</span>` +
+      (TEAM.data.may_record ? " · registra decisões, adoção e resultado" : " · lê, pergunta e propõe; quem registra é a secretaria ou um administrador") + `</p>` + html;
+  }
+  if (TEAM.data && TEAM.data.may_manage) html += hojeSec("dc-pessoas", "Pessoas e papéis", (TEAM.data.members || []).length || null, "só administradores veem", teamPanel());
   // a re-render while someone types in Busca keeps the cursor where it was
   const ae = document.activeElement, typing = ae && ae.name === "q" && ae.closest && ae.closest("#dcForm");
   const caret = typing ? ae.selectionStart : null;
@@ -4944,9 +4972,80 @@ function renderDecisoes(el) {
   }
   el.querySelectorAll("[data-dc]").forEach(b => b.addEventListener("click", () => decOpen(b.getAttribute("data-dc"))));
   el.querySelectorAll("[data-dx]").forEach(b => b.addEventListener("click", () => decExport(b.getAttribute("data-dx"), b.getAttribute("data-id"))));
+  teamWire(el);
   if (DECS.det && DECS.det.decision && !DECS.det._scrolled) {
     DECS.det._scrolled = true; const s = document.getElementById("dc-det"); if (s) s.scrollIntoView({ block: "start" });
   }
+}
+// ---- #426 board roles: membro reads/asks/proposes, secretaria records, administrador manages
+// people. The act API enforces it; this only hides what the role can't use and shows who's who.
+const TEAM = { data: null, busy: false, msg: "", err: "", confirm: null };
+function teamMayRecord() { return !(TEAM.data && TEAM.data.roles_on && !TEAM.data.may_record); }
+function teamLoad() {
+  if (TEAM.busy || ADMIN || !Ctx.getIdToken()) return;
+  TEAM.busy = true;
+  conselhoAct("team_status", {}).then(r => { TEAM.data = r.status < 400 ? r.body : null; })
+    .catch(() => {}).finally(() => {
+      TEAM.busy = false;
+      document.body.classList.toggle("role-membro", !teamMayRecord());
+      if (VIEW === "decisoes" || VIEW === "conselho") render();
+    });
+}
+function teamWho(m) { return U.esc(m.contact || m.code) + (m.you ? ` <span class="hd-note">(você)</span>` : "") +
+  (m.contact ? ` <span class="hd-note">· ${U.esc(m.code)}</span>` : ""); }
+function teamPanel() {
+  const ms = TEAM.data.members || [], roles = TEAM.data.roles || [];
+  const rows = ms.map(m => `<li class="tm-row"><span class="tm-who">${teamWho(m)}<br><span class="hd-note">${m.last_seen ? "última visita " + U.esc(U.fmtDate(m.last_seen)) : ""}</span></span>
+    <select data-tm-role="${U.esc(m.member_id)}" aria-label="Papel de ${U.esc(m.contact || m.code)}">${roles.map(r =>
+      `<option value="${U.esc(r.id)}"${r.id === m.role ? " selected" : ""}>${U.esc(r.label)}</option>`).join("")}</select></li>`).join("");
+  const others = ms.filter(m => !m.you);
+  const pick = (n, label, list) => `<label class="hd-note">${label}<select name="${n}"><option value="">—</option>${list.map(m =>
+    `<option value="${U.esc(m.member_id)}">${U.esc(m.contact || m.code)}</option>`).join("")}</select></label>`;
+  const c = TEAM.confirm;
+  const hand = others.length && ms.length > 1 ? `<h3 class="cs-h" style="padding:var(--s3) var(--s3) 0">Passar uma cadeira</h3>
+    <p class="hd-note" style="padding:0 var(--s3)">As decisões em aberto (e suas revisões) e as empresas acompanhadas passam para quem recebe. Fica no histórico. Ninguém passa a própria cadeira.</p>
+    <form class="tm-hand" id="tmHand">${pick("from", "De", others)}${pick("to", "Para", ms)}
+      <div class="cs-row" style="align-self:end">${c ? `<button class="cs-btn" type="submit" data-tm-go="1">Confirmar passagem</button>
+        <button class="cs-btn cs-btn--no" type="button" data-tm-cancel="1">Cancelar</button>`
+        : `<button class="cs-btn" type="submit">Passar cadeira</button>`}</div></form>` : "";
+  return `<ul class="tm-list">${rows}</ul>` +
+    `<div class="cs-row dc-acts" style="padding-top:var(--s2)"><span class="cs-msg" role="status">${U.esc(TEAM.err || TEAM.msg)}</span></div>` + hand +
+    `<p class="hd-note" style="padding:0 var(--s3) var(--s3)">Quem aparece aqui já entrou no Onça nesta conta. Membro: lê, pergunta e propõe. Secretaria: registra decisão, adoção e resultado. Administrador: também cuida de pessoas e papéis.</p>`;
+}
+function teamAct(intent, args) {
+  TEAM.err = ""; TEAM.msg = "salvando…"; render();
+  return conselhoAct(intent, args, newKey()).then(r => {
+    if (r.status >= 400) { TEAM.msg = ""; TEAM.err = r.body.error || "não foi possível salvar"; return r; }
+    TEAM.msg = intent === "hand_over_seat"
+      ? `Cadeira passada: ${r.body.decisions || 0} decisão(ões) em aberto${r.body.watch_added ? `, ${r.body.watch_added} empresa(s) acompanhada(s)` : ""}.`
+      : "Papel salvo.";
+    return r;
+  }).catch(() => { TEAM.msg = ""; TEAM.err = "sem conexão"; })
+    .finally(() => {
+      TEAM.confirm = null;
+      if (intent === "hand_over_seat") { DECS.det = null; decLoad(); }   // the Responsável column changed
+      teamLoad();
+    });
+}
+function teamWire(el) {
+  el.querySelectorAll("[data-tm-role]").forEach(s => s.addEventListener("change", () =>
+    teamAct("set_member_role", { member_id: s.getAttribute("data-tm-role"), role: s.value })));
+  const f = el.querySelector("#tmHand");
+  if (!f) return;
+  if (TEAM.confirm) { f.from.value = TEAM.confirm.from; f.to.value = TEAM.confirm.to; }
+  const cancel = f.querySelector("[data-tm-cancel]");
+  if (cancel) cancel.addEventListener("click", () => { TEAM.confirm = null; TEAM.msg = ""; render(); });
+  f.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const from = f.from.value, to = f.to.value;
+    if (!from || !to || from === to) { TEAM.err = "escolha quem passa e quem recebe (pessoas diferentes)"; TEAM.msg = ""; render(); return; }
+    if (!TEAM.confirm) {
+      const name = id => { const m = (TEAM.data.members || []).find(x => x.member_id === id); return m ? (m.contact || m.code) : id; };
+      TEAM.confirm = { from, to }; TEAM.err = "";
+      TEAM.msg = `Passar a cadeira de ${name(from)} para ${name(to)}?`; render(); return;
+    }
+    teamAct("hand_over_seat", { from_member: from, to_member: to });
+  });
 }
 // --- #168 decisions from the phone: a second tap + optional note, idempotent, online-only ---
 // A decision is append-only (irreversible), so every Aprovar/Rejeitar asks for confirmation. The

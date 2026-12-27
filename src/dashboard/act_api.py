@@ -38,7 +38,7 @@ import os
 import re
 from typing import Any, Callable
 
-from src.dashboard import auth, officers
+from src.dashboard import auth, officers, roles
 from src.synth import entity_registry
 
 # Cognito GROUPS that carry the elevated write capability — a role grant, not a
@@ -358,6 +358,7 @@ def _act_record_decision(args: dict[str, Any], actor: str) -> tuple[str, int, di
             started_at=(args.get("started_at") or None),
             tenant=(args.get("tenant") or None),
             device=_device(args.get("device")),
+            actor_role=args.get("_role"),
         )
     except ValueError as exc:
         return "blocked", 400, {"error": str(exc)}
@@ -379,7 +380,8 @@ def _act_set_outcome(args: dict[str, Any], actor: str) -> tuple[str, int, dict[s
         return "blocked", 400, {"error": "decision_id required"}
     try:
         item = decision_log.set_outcome(did, str(args.get("outcome") or "").strip(),
-                                        actor=actor, note=args.get("note"))
+                                        actor=actor, note=args.get("note"),
+                                        actor_role=args.get("_role"))
     except ValueError as exc:
         return "blocked", 400, {"error": str(exc)}
     if item is None:
@@ -397,7 +399,7 @@ def _act_set_board_adoption(args: dict[str, Any], actor: str) -> tuple[str, int,
     if not did:
         return "blocked", 400, {"error": "decision_id required"}
     adopted = bool(args.get("adopted", True))
-    item = decision_log.set_board_adoption(did, adopted, actor=actor)
+    item = decision_log.set_board_adoption(did, adopted, actor=actor, actor_role=args.get("_role"))
     if item is None:
         return "noop", 404, {"detail": "decision not found", "decision_id": did}
     return "applied", 200, {"decision_id": did, "board_adopted": item["board_adopted"]}
@@ -964,6 +966,122 @@ def _act_set_model_admins(args: dict[str, Any], actor: str) -> tuple[str, int, d
     return "applied", 200, {"tenant_id": tenant, "model_admins": admins}
 
 
+# ---- #426 board roles inside a company account (src/dashboard/roles.py) -----------------------
+_ROLE_REFUSAL = {
+    "record": "só a secretaria ou um administrador registra decisões, adoção e resultado nesta conta",
+    "manage": "só um administrador da conta muda papéis e passa cadeiras",
+    "off": "os papéis ainda não estão ativos nesta conta; o primeiro administrador é definido "
+           "pela equipe Onça",
+}
+
+
+def _role_gate(intent: str, identity: Any, event: dict[str, Any],
+               args: dict[str, Any]) -> dict[str, Any] | None:
+    """Enforce the caller's role (None = allowed). Sets ``_role`` (and ``_sub``/``_email`` for the
+    team intents) on ``args``. Individual accounts have no roles: their person decides alone."""
+    from src.dashboard import tenant_config
+
+    tenant = str(identity.tenant or "")
+    if tenant_config.is_individual_id(tenant) or not tenant:
+        if intent in _TEAM_INTENTS and intent != "team_status":
+            return _resp(403, {"reason": "individual-plan",
+                               "error": "papéis são das contas de organização"})
+        return None
+    try:
+        cfg = tenant_config.get_tenant_config(tenant)
+        role = roles.role_of(cfg, tenant, identity.sub)
+    except Exception as exc:  # noqa: BLE001 - fail closed: no role read, no record
+        print(f"Warning: role lookup failed: {type(exc).__name__}")
+        return _resp(503, {"reason": "roles-unavailable",
+                           "error": "não foi possível verificar seu papel agora; tente de novo"})
+    if intent in _TEAM_INTENTS:
+        verified = str((auth._claims(event) or {}).get("email_verified")).lower() == "true"
+        args["_sub"], args["_email"] = identity.sub, (identity.email if verified else None)
+        args["_cfg"] = cfg
+    if intent in roles.MANAGE and role is None:
+        return _resp(409, {"reason": "roles-off", "error": _ROLE_REFUSAL["off"]})
+    if intent != "team_status" and not roles.may(role, intent):   # the status is everyone's read
+        return _resp(403, {"reason": "role", "role": role,
+                           "error": _ROLE_REFUSAL["manage" if intent in roles.MANAGE else "record"]})
+    args["_role"] = role
+    return None
+
+
+def _team_tenant(args: dict[str, Any]) -> str:
+    return str(args.get("tenant") or "").strip()
+
+
+def _act_team_status(args: dict[str, Any], actor: str) -> tuple[str, int, dict[str, Any]]:
+    """apply (self-service, read-only): the caller's role in their company account; for an
+    administrador, the people with their roles. Notes the caller as a member of the account."""
+    from src.dashboard import tenant_config
+
+    tenant = _team_tenant(args)
+    if not tenant or tenant_config.is_individual_id(tenant):
+        return "noop", 200, {"applies": False}
+    cfg = args.pop("_cfg", None)
+    sub = str(args.get("_sub") or "")
+    try:
+        roles.touch(tenant, sub, args.get("_email"))
+    except Exception as exc:  # noqa: BLE001 - the status still answers
+        print(f"Warning: member touch failed: {type(exc).__name__}")
+    role = roles.role_of(cfg, tenant, sub)
+    out: dict[str, Any] = {"applies": True, "roles_on": roles.enforced(cfg), "role": role,
+                           "role_label": roles.LABELS.get(role or "", None),
+                           "may_record": roles.may(role, "record_decision"),
+                           "may_manage": role == roles.ADMIN, "you": roles.member_id(tenant, sub),
+                           "roles": [{"id": r, "label": roles.LABELS[r]} for r in roles.ROLES]}
+    if role == roles.ADMIN:
+        ms = roles.list_members(tenant)
+        out["members"] = sorted((roles.public(m, tenant=tenant, viewer=sub, admin=True) for m in ms),
+                                key=lambda m: (not m["you"], m["role"] != roles.ADMIN,
+                                               str(m.get("contact") or m["code"])))
+    return "noop", 200, out
+
+
+def _act_set_member_role(args: dict[str, Any], actor: str) -> tuple[str, int, dict[str, Any]]:
+    """apply (administrador): set one member's role (``member_id``, ``role``)."""
+    args.pop("_cfg", None)
+    try:
+        res = roles.set_role(_team_tenant(args), str(args.get("member_id") or ""),
+                             str(args.get("role") or ""), by_sub=str(args.get("_sub") or ""))
+    except roles.Refused as exc:
+        return "blocked", exc.status, {"reason": exc.reason, "error": exc.message}
+    return ("applied" if res["changed"] else "noop"), 200, res
+
+
+def _act_hand_over_seat(args: dict[str, Any], actor: str) -> tuple[str, int, dict[str, Any]]:
+    """apply (administrador, never for their own seat): move a member's open decisions and
+    watched companies to another member (``from_member``, ``to_member``)."""
+    from src.dashboard import tenant_config
+
+    cfg = args.pop("_cfg", None)
+    try:
+        res = roles.hand_over(_team_tenant(args), str(args.get("from_member") or ""),
+                              str(args.get("to_member") or ""), by_sub=str(args.get("_sub") or ""),
+                              watch_limit=tenant_config.watch_limit(cfg))
+    except roles.Refused as exc:
+        return "blocked", exc.status, {"reason": exc.reason, "error": exc.message}
+    return "applied", 200, res
+
+
+def _act_set_tenant_admin(args: dict[str, Any], actor: str) -> tuple[str, int, dict[str, Any]]:
+    """apply (operator): make the member with ``email`` the company account's administrador and
+    switch board roles on (``tenant_id``). The person must have opened Onça there once."""
+    from src.dashboard import tenant_config
+
+    tenant = str(args.get("tenant_id") or "").strip()
+    if not tenant or tenant_config.is_individual_id(tenant):
+        return "blocked", 400, {"error": "uma conta de organização"}
+    if tenant_config.get_tenant_config(tenant) is None:
+        return "blocked", 404, {"error": "unknown tenant"}
+    try:
+        res = roles.set_first_admin(tenant, str(args.get("email") or ""))
+    except roles.Refused as exc:
+        return "blocked", exc.status, {"reason": exc.reason, "error": exc.message}
+    return "applied", 200, {"tenant_id": tenant, **res}
+
+
 # ---- #328 board brief (ADR 031): start a run, read its status --------------------------------
 _BOARD_REFUSALS = {
     "tenant_not_provisioned": "o briefing de conselho pertence a uma conta de organização",
@@ -1128,7 +1246,7 @@ def _act_decide_board_brief(args: dict[str, Any], actor: str) -> tuple[str, int,
             device=_device(args.get("device")),
             # #425: kept on the decision, because the run expires after 90 days (#344)
             question=run.get("task"), recommendation_by="person" if choice == "modificar" else "agent",
-            sources=run.get("cited_facts"))
+            sources=run.get("cited_facts"), actor_role=args.get("_role"))
     except ValueError as exc:
         return "blocked", 400, {"error": str(exc)}
     if not store.link_decision(table, tenant=tenant, run_id=run_id, decision={
@@ -1156,10 +1274,11 @@ _MODEL_INTENTS = frozenset({"model_status", "connect_model", "test_model", "disc
 
 # report_feedback: the client's free text must not be copied into the curation journal.
 _NO_JOURNAL = frozenset({"record_engagement", "list_product_radar", "report_feedback", "list_feedback",
-                         "board_run_status"})
+                         "board_run_status",
+                         "team_status"})   # #426: a read on every visit; role changes journal themselves
 
 # results that must not be kept as an idempotency replay (#249: an invite code is shown once)
-_NO_REPLAY = frozenset({"issue_invite", "board_run_status"})  # a status must be read fresh
+_NO_REPLAY = frozenset({"issue_invite", "board_run_status", "team_status"})  # a status must be read fresh
 
 # DEC-6: decision-management intents operate ON a decision — they must NOT be linked back as
 # "actions authorized BY" that decision (would self-reference).
@@ -1219,14 +1338,22 @@ _CATALOG: dict[str, tuple[str, Callable[..., tuple[str, int, dict[str, Any]]], s
     "board_brief": (APPLY, _act_board_brief, "target"),
     "board_run_status": (APPLY, _act_board_run_status, None),
     "decide_board_brief": (APPLY, _act_decide_board_brief, None),   # #327 human gate
+    # #426 board roles: the caller's role (and, for an administrador, the people); role changes
+    # and seat handover; the operator sets a company account's first administrador.
+    "team_status": (APPLY, _act_team_status, None),
+    "set_member_role": (APPLY, _act_set_member_role, None),
+    "hand_over_seat": (APPLY, _act_hand_over_seat, None),
+    "set_tenant_admin": (APPLY, _act_set_tenant_admin, "tenant_id"),   # operator only
 }
+_TEAM_INTENTS = frozenset({"team_status", "set_member_role", "hand_over_seat"})
 _BOARD_INTENTS = frozenset({"board_brief", "board_run_status", "decide_board_brief"})
 
 # #161: what a NON-elevated tenant identity (Cognito JWT via /api/me/act) may call — the officer's
 # own decision capture and attention telemetry, nothing that touches the registry or pipeline.
 _SELF_SERVICE = frozenset({"record_decision", "set_outcome", "set_board_adoption",
                            "append_reference", "record_engagement", "report_feedback",
-                           "delete_account", "join_company", "set_watchlist", *_MODEL_INTENTS, *_BOARD_INTENTS})
+                           "delete_account", "join_company", "set_watchlist", *_MODEL_INTENTS, *_BOARD_INTENTS,
+                           *_TEAM_INTENTS})
 # #251: intents that only ever act on the verified caller — no origin-secret operator, no MCP.
 _SELF_ONLY = frozenset({"delete_account", "join_company"})
 # of those, the ones that act on an EXISTING decision — tenant-checked before they run
@@ -1313,6 +1440,10 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             if not dec or not identity.tenant or dec.get("tenant") != identity.tenant:
                 return _resp(404, {"outcome": "noop", "detail": "decision not found",
                                    "decision_id": did})
+        if not elevated and (intent in roles.GUARDED or intent == "team_status"):
+            refused = _role_gate(intent, identity, event, args)
+            if refused is not None:
+                return refused
 
     # Phase 2/3: officer scoping + chief-of-staff hand-off. An `officer` may only emit its
     # own catalog actions; an action owned EXCLUSIVELY by another officer is handed off to
@@ -1355,8 +1486,11 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     for k in _SECRET_ARGS:
         if k in args:
             args[k] = "…" + str(args[k] or "")[-4:]
-    for k in ("_email", "_elevated", "_sub", "_ip"):
+    role = args.pop("_role", None)
+    for k in ("_email", "_elevated", "_sub", "_ip", "_cfg"):
         args.pop(k, None)
+    if intent == "set_tenant_admin":     # #426: the journal names the member by code, not e-mail
+        args = {"tenant_id": args.get("tenant_id"), "member": detail.get("member")}
     if intent == "set_watchlist" and identity is not None:   # #419: whom a person watches stays theirs
         args = {"tenant": args.get("tenant"), "changed": sorted(
             k for k in ("entity_ids", "score_weights", "alert_prefs") if k in args)}
@@ -1385,7 +1519,7 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     if intent not in _NO_JOURNAL:
         _journal(subject, intent, actor, {
             "outcome": outcome, "execution_class": exec_class, "args": args,
-            "officer": effective_officer, "handoff": handoff,
+            "officer": effective_officer, "handoff": handoff, "role": role,
             "request_id": result["request_id"], "idempotency_key": idem or None,
         })
     # DEC-6: close the decision→action loop — an action call carrying a `decision_id` stamps that

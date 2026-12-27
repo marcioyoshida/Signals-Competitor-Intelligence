@@ -13,6 +13,8 @@ What goes (privacy policy: within 30 days of a request — this runs at once):
 * chat reports (``feedback.delete_for_user``) and the chat / report daily quota counters;
 * MCP / A2A connected apps (every refresh family revoked, consents deleted);
 * the user's own watchlist, weights and alert choices, and an individual account's row (#419);
+* the user's row in the company account's member list: role and contact e-mail (#426). The last
+  administrador of a company account must pass the role on first;
 * the federated e-mail → tenant mapping, so the next Google/Apple sign-in starts fresh.
 
 What stays: the ORGANIZATION's data (tenant settings, its other users, API keys) — it belongs to
@@ -325,6 +327,40 @@ def drop_individual_tenants(sub: str, tenant: str | None, *, tenants: Any | None
     return n
 
 
+def check_last_admin(sub: str, tenant: str | None, *, tenants: Any | None = None,
+                     members: Any | None = None) -> None:
+    """#426: a company account always keeps an administrador. The last one passes the role first."""
+    from src.dashboard import roles, tenant_config as tc
+
+    if not tenant or tc.is_individual_id(tenant):
+        return
+    cfg = tc.get_tenant_config(tenant, table=tenants)
+    if not roles.enforced(cfg) or roles.role_of(cfg, tenant, sub, table=members) != roles.ADMIN:
+        return
+    admins = [m for m in roles.list_members(tenant, table=members) if roles.normalize(m.get("role")) == roles.ADMIN]
+    if len(admins) <= 1:
+        raise Blocked(409, "last-admin", "Você é o único administrador desta conta. Dê esse papel a "
+                                         "outra pessoa em Decisões → Pessoas e papéis antes de excluir sua conta.")
+
+
+def purge_member(sub: str, tenant: str | None, *, members: Any | None = None,
+                 federated: Any | None = None) -> int:
+    """#426: the person's row in the account's member list (role and contact e-mail), in the
+    current account and the one they left when they joined a company."""
+    from src.dashboard import roles
+
+    t = roles._table(members)
+    if t is None:
+        return 0
+    link = (federated.get_item(Key={"email": f"sub#{sub}"}).get("Item") or {}) if federated is not None else {}
+    n = 0
+    for tid in sorted({str(x) for x in (tenant, link.get("prior_tenant")) if x}):
+        if t.get_item(Key={"tenant_id": tid, "sub": sub}).get("Item"):
+            t.delete_item(Key={"tenant_id": tid, "sub": sub})
+            n += 1
+    return n
+
+
 def _cognito_missing(exc: Exception) -> bool:
     return "UserNotFound" in type(exc).__name__ or "UserNotFound" in str(exc)
 
@@ -351,6 +387,7 @@ def delete_account(*, sub: str, username: str | None, email: str | None, tenant:
 
     plan = tenant_plan(tenant, sub, email, tenants=tables.get("tenants"), federated=fed,
                        cognito=cognito, pool=pool)
+    check_last_admin(sub, tenant, tenants=tables.get("tenants"), members=tables.get("members"))
     already_gone = False
     try:
         cognito.admin_user_global_sign_out(UserPoolId=pool, Username=user)
@@ -369,6 +406,7 @@ def delete_account(*, sub: str, username: str | None, email: str | None, tenant:
         "apps_revoked": revoke_apps(sub, store=oauth_store),
         "api_keys_anonymized": anonymize_api_keys(email, sub, table=tables.get("api_keys")),
         "preferences": purge_person_prefs(sub, table=tables.get("prefs")),
+        "member": purge_member(sub, tenant, members=tables.get("members"), federated=fed),
         "individual_accounts": drop_individual_tenants(sub, tenant, tenants=tables.get("tenants"),
                                                        federated=fed),   # before the link goes
         "federated_mapping": unmap_email(email, sub, table=fed),

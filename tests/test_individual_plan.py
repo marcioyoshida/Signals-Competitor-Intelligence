@@ -298,6 +298,8 @@ READERS = {   # every module that reads an entitlement, and how the individual p
     "agent_ask.py": "is_individual_id", "invites.py": "is_individual_id", "digest_optin.py": "individual=True",
     # #425: the decision register is the company's record (ADR 033); an individual gets 403
     "decisions_api.py": "if is_individual_id(tenant)",
+    # #426: the last-administrador check on deletion; an individual account has no roles
+    "account.py": "if not tenant or tc.is_individual_id(tenant)",
     # these need a non-empty cfg["modules"], which an individual account never has
     "ibis.py": 'cfg.get("modules")', "agent_api.py": "api_access_refusal",
     "api_keys_api.py": "api_access_refusal", "handler.py": "if not modules", "mcp_server.py": "if not modules",

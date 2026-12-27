@@ -182,6 +182,7 @@ def record_decision(
     question: str | None = None,
     recommendation_by: str = "agent",
     sources: Any = None,
+    actor_role: str | None = None,
     table: Any | None = None,
 ) -> dict[str, Any]:
     """Append a decision. Returns the stored item (incl. the generated ``decision_id``).
@@ -232,6 +233,10 @@ def record_decision(
         "question": " ".join(str(question or "").split())[:800] or None,
         "recommendation_by": recommendation_by,
         "sources": _clean_sources(sources) or None,
+        # #426: the role the recorder held in the company account (None: no roles yet) and the
+        # seat responsible for the decision, which a handover moves.
+        "actor_role": (actor_role or None),
+        "owner_seat": actor,
     }
     item["review_at"] = review_date(item)
     _stamp(item, _GOVERNED_FIELDS, source)  # DEC-5: birth-provenance on the reward-signal labels
@@ -248,7 +253,8 @@ def record_decision(
     else:
         _put(t, item)
     _er._log(f"DECISION#{did}", "record_decision", source,
-             {"field": "verdict", "new": verdict, "before": None, "officer": item["officer"], "actor": actor})
+             {"field": "verdict", "new": verdict, "before": None, "officer": item["officer"], "actor": actor,
+              "role": item["actor_role"]})
     return item
 
 
@@ -270,6 +276,7 @@ def set_outcome(
     actor: str,
     note: str | None = None,
     source: str = "curated",
+    actor_role: str | None = None,
     table: Any | None = None,
 ) -> dict[str, Any] | None:
     """Stamp the realized outcome on an existing decision. ``outcome`` ∈ {pendente, favoravel,
@@ -297,10 +304,12 @@ def set_outcome(
     it["outcome_note"] = (note or "").strip() or None
     it["outcome_at"] = _er._now_iso()
     it["outcome_by"] = actor
+    if actor_role:
+        it["outcome_role"] = actor_role
     _stamp(it, ("outcome",), source)
     t.put_item(Item=it)
     _er._log(f"DECISION#{decision_id}", "set_outcome", source,
-             {"field": "outcome", "new": outcome, "before": before, "actor": actor})
+             {"field": "outcome", "new": outcome, "before": before, "actor": actor, "role": actor_role})
     return it
 
 
@@ -310,6 +319,7 @@ def set_board_adoption(
     *,
     actor: str,
     source: str = "curated",
+    actor_role: str | None = None,
     table: Any | None = None,
 ) -> dict[str, Any] | None:
     """Flag whether a decision was escalated to / adopted by the board — the §E Board-Adoption
@@ -330,10 +340,13 @@ def set_board_adoption(
     it["board_adopted"] = bool(adopted)
     it["board_at"] = _er._now_iso()
     it["board_by"] = actor
+    if actor_role:
+        it["board_role"] = actor_role
     _stamp(it, ("board_adopted",), source)
     t.put_item(Item=it)
     _er._log(f"DECISION#{decision_id}", "set_board_adoption", source,
-             {"field": "board_adopted", "new": bool(adopted), "before": before, "actor": actor})
+             {"field": "board_adopted", "new": bool(adopted), "before": before, "actor": actor,
+              "role": actor_role})
     return it
 
 
@@ -530,6 +543,21 @@ def move_decisions(frm: str, to: str, *, actor: str, modules: list[str],
             print(f"Warning: a decision did not move: {type(exc).__name__}")
             out["failed"] += 1
     return out
+
+
+def set_owner_seat(decision_id: str, sub: str, *, expect: str | None,
+                   table: Any | None = None) -> None:
+    """#426 seat handover: the decision's responsible member becomes ``sub``. ``expect`` is the
+    seat the caller read (``owner_seat``, or the recorder when none was set); a concurrent change
+    makes the write fail instead of overwriting it."""
+    t = _table(table)
+    cond, vals = "attribute_exists(pk)", {":s": sub, ":t": _er._now_iso()}
+    if expect:
+        cond += " AND (owner_seat = :e OR (attribute_not_exists(owner_seat) AND actor = :e))"
+        vals[":e"] = expect
+    t.update_item(Key={"pk": f"DECISION#{decision_id}"},
+                  UpdateExpression="SET owner_seat = :s, seat_at = :t",
+                  ConditionExpression=cond, ExpressionAttributeValues=vals)
 
 
 def list_tenant_decisions(tenant: str, *, table_name: str | None = None,

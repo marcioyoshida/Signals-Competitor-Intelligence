@@ -30,13 +30,15 @@ VERDICTS = {"aprovado": "Aprovada", "rejeitado": "Rejeitada", "adiado": "Adiada"
 OUTCOMES = {"pendente": "pendente", "favoravel": "favorável", "desfavoravel": "desfavorável",
             "neutro": "neutro"}
 STATUSES = {"aberta": "em aberto", "vencida": "revisão vencida", "concluida": "concluída"}
+ROLE_LABELS = {"membro": "membro", "secretaria": "secretaria", "administrador": "administrador"}
 _MODIFIED = "Modificada a partir da opção"      # act_api's prefix on a board's own wording
 
 #: The ONLY fields an export may carry, in column order. Each is written by a person, or is a
 #: date, an identifier or a cited public source. Never add the agents' recommendation, the board
 #: brief, its options or its dissents here (owner, 2026-12-27).
 EXPORT_FIELDS = ("decision_id", "created_at", "board_name", "question", "person_text",
-                 "verdict_label", "rationale", "recorded_by", "board_adopted", "board_at",
+                 "verdict_label", "rationale", "recorded_by", "recorded_role", "owner",
+                 "board_adopted", "board_at",
                  "outcome_label", "outcome_note", "outcome_at", "review_at", "status_label",
                  "evidence_ref", "sources")
 #: What a person wrote in a decision; the rest of the record comes from the agents or the system.
@@ -107,6 +109,11 @@ def row(d: dict[str, Any], *, tenant: str, viewer: str | None, today: str) -> di
         "verdict_label": VERDICTS.get(str(d.get("verdict")), d.get("verdict")),
         "rationale": d.get("rationale"),
         "recorded_by": member_label(d.get("actor"), tenant=tenant, viewer=viewer),
+        # #426: the role the recorder held (none before the account had roles) and the seat now
+        # responsible for the decision, which a handover moves.
+        "recorded_role": ROLE_LABELS.get(str(d.get("actor_role") or "")),
+        "owner": member_label(d.get("owner_seat") or d.get("actor"), tenant=tenant, viewer=viewer),
+        "handed_over_at": d.get("seat_at"),
         "board_adopted": bool(d.get("board_adopted")),
         "board_at": d.get("board_at"),
         "outcome": d.get("outcome") or "pendente",
@@ -151,6 +158,7 @@ def export_record(r: dict[str, Any]) -> dict[str, Any]:
     """The allow-listed copy of a register row: what may leave Onça."""
     out = {k: r.get(k) for k in EXPORT_FIELDS}
     out["recorded_by"] = "membro" if r.get("recorded_by") == "você" else r.get("recorded_by")
+    out["owner"] = "membro" if r.get("owner") == "você" else r.get("owner")
     out["sources"] = [{k: s.get(k) for k in ("source", "as_of", "url")} for s in r.get("sources") or []]
     return out
 
@@ -159,6 +167,7 @@ def for_export(r: dict[str, Any], *, tenant: str, raw: dict[str, Any]) -> dict[s
     """Export rows never say "você": the reader of a PDF is not the person who recorded it."""
     fixed = dict(r)
     fixed["recorded_by"] = member_label(raw.get("actor"), tenant=tenant)
+    fixed["owner"] = member_label(raw.get("owner_seat") or raw.get("actor"), tenant=tenant)
     return export_record(fixed)
 
 
@@ -172,6 +181,7 @@ def content_hash(records: list[dict[str, Any]]) -> str:
 _CSV_HEAD = {"decision_id": "identificador", "created_at": "registrada_em", "board_name": "area",
              "question": "pergunta", "person_text": "texto_do_conselho", "verdict_label": "decisao",
              "rationale": "fundamentacao", "recorded_by": "registrada_por",
+             "recorded_role": "papel_de_quem_registrou", "owner": "responsavel",
              "board_adopted": "adotada_pelo_conselho", "board_at": "adotada_em",
              "outcome_label": "resultado", "outcome_note": "nota_do_resultado",
              "outcome_at": "resultado_em", "review_at": "revisao_em", "status_label": "situacao",
@@ -232,7 +242,9 @@ def pdf_blocks(records: list[dict[str, Any]], *, export_id: str, sha: str, scope
         if rec.get("person_text"):
             blocks.append(("kv", "Texto aprovado pelo conselho", rec["person_text"]))
         blocks += [("kv", "Fundamentação", rec.get("rationale")),
-                   ("kv", "Registrada por", rec.get("recorded_by")),
+                   ("kv", "Registrada por", rec.get("recorded_by") +
+                    (f" ({rec['recorded_role']})" if rec.get("recorded_role") else "")),
+                   ("kv", "Responsável", rec.get("owner")),
                    ("kv", "Adotada pelo conselho",
                     f"sim, em {_d(rec['board_at'])}" if rec.get("board_adopted") else "não registrado")]
         res = rec.get("outcome_label") or "pendente"
@@ -264,7 +276,8 @@ def to_pdf(records: list[dict[str, Any]], *, export_id: str, sha: str, scope: st
 
 
 _ACTIONS = {"record_decision": "registrada", "set_outcome": "resultado", "set_board_adoption": "adoção pelo conselho",
-            "rollback": "valor restaurado", "export": "exportada", "move": "movida para a conta da empresa"}
+            "rollback": "valor restaurado", "export": "exportada",
+            "hand_over": "passagem de responsável", "move": "movida para a conta da empresa"}
 
 
 def history_rows(entries: Iterable[dict[str, Any]], *, tenant: str, viewer: str | None) -> list[dict[str, Any]]:
@@ -282,6 +295,7 @@ def history_rows(entries: Iterable[dict[str, Any]], *, tenant: str, viewer: str 
                     "new": det.get("new") if det.get("field") != "board_adopted" else bool(det.get("new")),
                     "before": det.get("before"),
                     "format": det.get("format"),
+                    "role": ROLE_LABELS.get(str(det.get("role") or "")),
                     "by": ("você" if det["by"] == me else det["by"]) if det.get("by")
                     else member_label(det.get("actor"), tenant=tenant, viewer=viewer) if det.get("actor") else None})
     return sorted(out, key=lambda h: h["at"])

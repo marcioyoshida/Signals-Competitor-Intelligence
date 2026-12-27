@@ -228,3 +228,19 @@ already ingested, with no new Google News searches.
 - **The agents' recommendation stays in Onça only.** It is not in the minutes PDF or the CSV export.
 - **Review at 90 days** after the decision is recorded.
 - **The company admin hands a seat over.** A member can't hand over their own seat.
+
+### How the roles are built (#426, 2026-12-27)
+
+- **Roles switch on per company account** when its first administrador is set. Today only the
+  Onça operator does that (`set_tenant_admin`, after the person has opened Onça once); onboarding
+  (#387) will do it for new accounts. Until then the account works as before. Once on, roles stay on.
+- **membro** reads, asks and proposes. **secretaria** records the decision, the board's adoption
+  and the outcome. **administrador** does all of that and manages people, roles and seat handover.
+  A role Onça does not know counts as membro, and a role that can't be read refuses the write.
+- The act API enforces it, so the page and every MCP tool get the same answer. The page only
+  hides what the API would refuse.
+- Each decision keeps the role of whoever recorded it and its responsible seat; the register,
+  the PDF and the CSV show both. Role changes and handovers are journaled with member codes.
+- The last administrador can't be demoted or delete their account until someone else holds the role.
+- A handover moves only the seat's open decisions. Watched companies move when the individual
+  plan's preferences are on (#419).
