@@ -122,8 +122,7 @@ with the same licence, so a member can't show the board what they saw.
 
 ## Addendum 2026-12-25: decision support when work moves to AI (user story #437)
 
-- **Status:** Proposed. The owner answered two of its three questions on 2026-12-27 (below), but
-  hasn't accepted it as a whole. Nothing in it is built.
+- **Status:** Accepted (owner, 2026-12-27), with the answers below. Work starts with #425.
 
 ### Why
 
@@ -201,7 +200,8 @@ every change is journaled with its source. What is missing:
   not by text.
 - [ ] Review-date prompt for the outcome; an unanswered review shows in the register as overdue.
 - [ ] Seat handover: moving a seat moves its open decisions, watchlist and pending reviews, and
-  journals who handed over to whom. Roles come from #426.
+  journals who handed over to whom. Only the company admin may do it (owner, 2026-12-27); roles
+  come from #426.
 - [ ] Tenant-scoped, with tests against cross-tenant reads. A client's decisions never enter the
   shared knowledge base. Retention follows #344.
 
@@ -227,7 +227,4 @@ already ingested, with no new Google News searches.
 
 - **The agents' recommendation stays in Onça only.** It is not in the minutes PDF or the CSV export.
 - **Review at 90 days** after the decision is recorded.
-
-### Open question (owner)
-
-- Who may hand a seat over: the member, the company admin, or both?
+- **The company admin hands a seat over.** A member can't hand over their own seat.

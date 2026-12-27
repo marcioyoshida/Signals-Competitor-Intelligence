@@ -2731,6 +2731,39 @@ class OncaPrototypeStack(Stack):
         _person_prefs(feed_api_fn, "dynamodb:GetItem")
         tenant_config_table.grant_read_data(feed_api_fn)  # tenant → modules
 
+        # #425: the decision register (list, detail, PDF/CSV export) for a signed-in company
+        # member. Read-only on decisions: the tenant index, the journal of a decision the index
+        # has shown to be the caller's, and that tenant's board runs (partition = tenant). The
+        # only write is the export journal row in the curation log.
+        decisions_api_fn = lambda_.Function(
+            self,
+            "OncaDecisionsApi",
+            runtime=LAMBDA_RUNTIME,
+            handler="src.dashboard.decisions_api.lambda_handler",
+            code=lambda_.Code.from_asset(str(LAMBDA_ASSET)),
+            timeout=Duration.seconds(29),
+            memory_size=512,
+            environment={
+                "PYTHONPATH": "/var/task",
+                "ONCA_TENANT_CONFIG_TABLE": tenant_config_table.table_name,
+                # #424 naming: NOT ONCA_ENTITIES_TABLE, which would switch on registry loading
+                "ONCA_DECISIONS_TABLE": entities_table.table_name,
+                "ONCA_CURATION_LOG_TABLE": curation_log_table.table_name,
+            },
+        )
+        decisions_api_fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["dynamodb:Query"],
+            resources=[f"{entities_table.table_arn}/index/decisions_by_tenant"]))
+        decisions_api_fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["dynamodb:Query", "dynamodb:PutItem"], resources=[curation_log_table.table_arn]))
+        tenant_config_table.grant_read_data(decisions_api_fn)
+        if (self.node.try_get_context("board") or {}).get("runs_table"):
+            _runs = self.node.try_get_context("board")["runs_table"]
+            decisions_api_fn.add_environment("ONCA_BOARD_RUNS_TABLE", _runs)
+            decisions_api_fn.add_to_role_policy(iam.PolicyStatement(
+                actions=["dynamodb:GetItem"],
+                resources=[self.format_arn(service="dynamodb", resource="table", resource_name=_runs)]))
+
         # --- Phase C increment 2: authenticated API path (API Gateway HTTP API +
         # Cognito JWT authorizer) -----------------------------------------------------
         # This HTTP API VERIFIES a Cognito JWT (API Gateway does the crypto) and passes
@@ -2797,6 +2830,10 @@ class OncaPrototypeStack(Stack):
             integration=_lambda_integ("MeActInteg", act_fn),
             authorizer=jwt_authorizer,
         )
+        _decisions_integ = _lambda_integ("DecisionsInteg", decisions_api_fn)
+        for _dpath in ("/api/me/decisions", "/api/me/decisions/export"):   # #425
+            auth_api.add_routes(path=_dpath, methods=[apigwv2.HttpMethod.GET],
+                                integration=_decisions_integ, authorizer=jwt_authorizer)
         auth_api.add_routes(
             path="/api/me/quotes",
             methods=[apigwv2.HttpMethod.GET],

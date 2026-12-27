@@ -1125,7 +1125,10 @@ def _act_decide_board_brief(args: dict[str, Any], actor: str) -> tuple[str, int,
             officer="board", recommendation=recommendation, verdict=_BOARD_CHOICES[choice],
             actor=actor, context_id=f"board:{run_id}", action_ref=option_id,
             evidence_id=run.get("pack_sha"), rationale=rationale, tenant=tenant,
-            device=_device(args.get("device")))
+            device=_device(args.get("device")),
+            # #425: kept on the decision, because the run expires after 90 days (#344)
+            question=run.get("task"), recommendation_by="person" if choice == "modificar" else "agent",
+            sources=run.get("cited_facts"))
     except ValueError as exc:
         return "blocked", 400, {"error": str(exc)}
     if not store.link_decision(table, tenant=tenant, run_id=run_id, decision={

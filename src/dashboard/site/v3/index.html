@@ -544,6 +544,10 @@
   /* #411: Conselho keeps the board tabs as the way back to a board (a tab opens its Painel);
      no tab is "current" here, the view is the whole board pack. */
   body.view-conselho #officerTabs a[aria-current="page"] { color:var(--ink-2); background:none; border-color:transparent; }
+  /* #425 Decisões — the company's decision register */
+  body.view-decisoes #macroStrip, body.view-decisoes #askOpen, body.view-decisoes #recsBand,
+  body.view-decisoes .selwrap, body.view-decisoes #askFab { display:none; }
+  body.view-decisoes #officerTabs a[aria-current="page"] { color:var(--ink-2); background:none; border-color:transparent; }
   /* #411: on desktop a tab group never splits across two rows ("Conselho" and "Regulatório" hung
      alone at 1280–1440). If the bar runs out of room, whole groups move; the signed-in e-mail is
      moved to the "Sua conta" button (its tooltip and the account sheet). */
@@ -558,7 +562,29 @@
     /* the select reads "Todos os setores"; the word stays for screen readers */
     .selwrap .hd-note { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   }
-  @media (max-width: 430px) { .brand .ctx { display:none; } #viewTabs a { padding:0 12px; } }  /* 3 view tabs */
+  @media (max-width: 430px) { .brand .ctx { display:none; } #viewTabs a { padding:0 12px; } }
+  @media (max-width: 400px) { #viewTabs a { padding:0 8px; } }  /* 4 view tabs (#425) */
+  .dc-f { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:var(--s2); padding:0 var(--s3) var(--s3); }
+  .dc-f label { display:flex; flex-direction:column; gap:4px; }
+  .dc-f select, .dc-f input { font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--r-sm); padding:8px 10px; min-height:44px; }
+  .dc-f .dc-q { grid-column:1 / -1; }
+  .dc-acts { padding:0 var(--s3) var(--s3); }
+  .dc-row { display:grid; grid-template-columns:auto 1fr auto; gap:var(--s1) var(--s2); align-items:baseline; text-align:left; width:100%; }
+  .dc-row[aria-current="true"] { background:var(--surface-2, rgba(127,127,127,.08)); }
+  .dc-row .dc-t { overflow-wrap:anywhere; }
+  .dc-st { font-size:var(--fs-meta); font-weight:700; color:var(--muted); white-space:nowrap; }
+  .dc-st--vencida { color:var(--t-high); } .dc-st--concluida { color:var(--ok); }
+  .dc-kv { display:grid; grid-template-columns:minmax(8em, 13em) 1fr; gap:6px var(--s2); padding:0 var(--s3) var(--s3); margin:0; }
+  .dc-kv dt { color:var(--muted); font-size:var(--fs-meta); font-weight:700; }
+  .dc-kv dd { margin:0; overflow-wrap:anywhere; }
+  @media (max-width: 560px) { .dc-kv { grid-template-columns:1fr; } .dc-kv dd { margin-bottom:var(--s1); } }
+  .dc-by { display:inline-block; font-size:var(--fs-meta); font-weight:700; border-radius:999px; padding:1px 8px;
+    border:1px solid var(--border); color:var(--muted); margin-left:6px; white-space:nowrap; }
+  .dc-by--agent { border-color:var(--warn); color:var(--warn); }
+  .dc-agent { border-left:3px solid var(--warn); margin:0 var(--s3) var(--s3); padding-left:var(--s2); }
+  .dc-hist, .dc-src { margin:0; padding:0 var(--s3) var(--s3) calc(var(--s3) + 1.2em); }
+  .dc-hist li, .dc-src li { margin:2px 0; overflow-wrap:anywhere; }
   .cs-form { display:flex; flex-direction:column; gap:var(--s2); padding:0 var(--s3) var(--s3); }
   .cs-form select, .cs-form textarea, .cs-gate select, .cs-gate textarea { font:inherit; color:var(--ink);
     background:var(--surface); border:1px solid var(--border); border-radius:var(--r-sm); padding:8px 10px; min-height:44px; }
@@ -697,6 +723,7 @@
   /* #419 individual account: one board and one sector, no Ask, no Conselho. The server sends none
      of it (scope_feed_for_individual); this only removes the doors. */
   body.is-ind #officerTabs, body.is-ind #askPanel, body.is-ind #viewTabs a[data-view="conselho"],
+  body.is-ind #viewTabs a[data-view="decisoes"],
   body.is-ind .selwrap { display:none; }
   @media (max-width:760px) { body.is-ind { --tabbar-h:0px; } }
   .join fieldset { border:0; margin:0; padding:0; display:flex; flex-direction:column; gap:var(--s2); }
@@ -1001,7 +1028,7 @@
 <header class="appbar">
   <div class="brand"><span class="mark">ON<b>Ç</b>A</span><span class="ctx">Executivo</span></div>
   <nav class="ctxnav view-tabs" id="viewTabs" aria-label="Visão">
-    <a href="#hoje" data-view="hoje">Hoje</a><a href="#painel" data-view="painel">Painel</a><a href="#conselho" data-view="conselho">Conselho</a></nav>
+    <a href="#hoje" data-view="hoje">Hoje</a><a href="#painel" data-view="painel">Painel</a><a href="#conselho" data-view="conselho">Conselho</a><a href="#decisoes" data-view="decisoes">Decisões</a></nav>
   <nav class="ctxnav officer-tabs" id="officerTabs" aria-label="Oficiais"></nav>
   <span class="spacer"></span>
   <span class="selwrap"><label for="sectorSel" class="hd-note">Setor</label>
@@ -1092,8 +1119,8 @@ function hashOfficer() {
 function isInd() { return !!(DATA && DATA.individual); }
 function heldOfficer(o) { const h = (EX && EX.officers) || []; return !h.length || h.indexOf(o) >= 0 ? o : h[0]; }
 function hashView() {
-  const t = hashTokens().find(x => x === "painel" || x === "conselho" || x.indexOf("hoje") === 0);
-  return t ? (t === "painel" || t === "conselho" ? t : "hoje") : null;
+  const t = hashTokens().find(x => x === "painel" || x === "conselho" || x === "decisoes" || x.indexOf("hoje") === 0);
+  return t ? (t === "painel" || t === "conselho" || t === "decisoes" ? t : "hoje") : null;
 }
 function writeHash(p) {
   const o = p.officer || OFFICER, v = p.view || VIEW || "painel";
@@ -1121,6 +1148,7 @@ function setView(v) {
   VIEW = v;
   document.body.classList.toggle("view-hoje", v === "hoje");
   document.body.classList.toggle("view-conselho", v === "conselho");   // #327
+  document.body.classList.toggle("view-decisoes", v === "decisoes");   // #425
   document.querySelectorAll("#viewTabs a").forEach(a =>
     a.setAttribute("aria-current", a.getAttribute("data-view") === v ? "page" : "false"));
 }
@@ -1134,7 +1162,7 @@ window.addEventListener("online", syncOnline); window.addEventListener("offline"
 document.getElementById("sectorSel").addEventListener("change", (e) => { writeHash({ sector: e.target.value }); });
 function applyHash(ev) {
   if (ev && ev.type === "hashchange" && navOnlyChange()) return;   // tile jump: no re-render
-  let v = hashView(); if (v === "conselho" && isInd()) v = "hoje";   // #419
+  let v = hashView(); if ((v === "conselho" || v === "decisoes") && isInd()) v = "hoje";   // #419, #425
   if (v && VIEW !== v) setView(v);
   const o = hashOfficer(); if (o) OFFICER = heldOfficer(o);
   SECTOR = activeSector();
@@ -1236,7 +1264,7 @@ document.querySelectorAll("#officerTabs a").forEach(a => a.addEventListener("cli
   e.preventDefault();
   if (a.getAttribute("data-officer") !== OFFICER) engage("nav", "open", null, a.getAttribute("data-officer"));   // #287
   // #411: from Conselho a board tab opens that board's Painel (Conselho itself has no per-board view)
-  writeHash(VIEW === "conselho" ? { officer: a.getAttribute("data-officer"), view: "painel" }
+  writeHash(VIEW === "conselho" || VIEW === "decisoes" ? { officer: a.getAttribute("data-officer"), view: "painel" }
     : { officer: a.getAttribute("data-officer") });
 }));
 
@@ -2128,7 +2156,7 @@ function boot() {
   document.body.classList.toggle("is-ind", isInd());
   document.getElementById("askPanel").hidden = isInd();   // also turns the "/" shortcut off
   if (VIEW === null) setView(initialView());
-  if (VIEW === "conselho" && isInd()) setView("hoje");
+  if ((VIEW === "conselho" || VIEW === "decisoes") && isInd()) setView("hoje");
   syncOnline();
   renderIdentity();
   const first = !BOOTED; BOOTED = true;
@@ -3981,6 +4009,7 @@ function render() {
   const el = document.getElementById("board");
   let board = "";
   if (VIEW === "conselho") { renderConselho(el); return; }   // #327
+  if (VIEW === "decisoes") { renderDecisoes(el); return; }   // #425
   if (VIEW === "hoje") { renderHoje(el); return; }
 
   if (OFFICER === "cso") {
@@ -4770,6 +4799,151 @@ if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message",
   if (e.data && e.data.type === "onca-open") { setView("hoje"); location.hash = "#hoje-alertas"; render(); }
 });
 
+// ---- #425 Decisões: the company's decision register (ADR 033). GET /api/me/decisions with the
+// member's own token. Each part is labelled by who wrote it; the PDF and CSV come from the server's
+// allow-list and carry only what people recorded plus the sources (owner, 2026-12-27).
+const DECS = { data: null, det: null, f: { board: "", from: "", to: "", status: "", q: "" }, err: "", msg: "", busy: false };
+const DC_ST = { aberta: "em aberto", vencida: "revisão vencida", concluida: "concluída" };
+async function decFetch(path) {
+  const tok = Ctx.getIdToken();
+  if (!tok) throw Object.assign(new Error("sem sessão"), { status: 401 });
+  const r = await fetch(path, { headers: { authorization: `Bearer ${tok}` }, cache: "no-store" });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.error || ("HTTP " + r.status)), { status: r.status }); }
+  return r;
+}
+function decQs(extra) {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(DECS.f)) if (v) p.set(k, v);
+  for (const [k, v] of Object.entries(extra || {})) if (v) p.set(k, v);
+  const s = p.toString(); return s ? "?" + s : "";
+}
+function decLoad() {
+  DECS.busy = true; DECS.err = "";
+  decFetch("/api/me/decisions" + decQs()).then(r => r.json()).then(j => { DECS.data = j; })
+    .catch(e => { DECS.data = DECS.data || { decisions: [], counts: {}, boards: [] }; DECS.err = e.message; })
+    .finally(() => { DECS.busy = false; if (VIEW === "decisoes") render(); });
+}
+function decOpen(id) {
+  DECS.det = { loading: true, id };
+  if (VIEW === "decisoes") render();
+  decFetch("/api/me/decisions?id=" + encodeURIComponent(id)).then(r => r.json()).then(j => { DECS.det = j; })
+    .catch(e => { DECS.det = { id, err: e.message }; })
+    .finally(() => { if (VIEW === "decisoes") render(); });
+}
+async function decExport(fmt, id) {
+  DECS.msg = "gerando…"; DECS.err = ""; if (VIEW === "decisoes") render();
+  try {
+    const r = await decFetch("/api/me/decisions/export" + (id ? `?format=${fmt}&id=${encodeURIComponent(id)}` : decQs({ format: fmt })));
+    const exp = r.headers.get("x-onca-export-id") || "", sha = r.headers.get("x-onca-content-sha256") || "";
+    const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
+    a.href = url; a.download = `decisoes-${exp || "export"}.${fmt}`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    DECS.msg = `${fmt.toUpperCase()} ${exp} gerado · SHA-256 ${sha.slice(0, 16)}… (fica no histórico de exportações)`;
+  } catch (e) { DECS.msg = ""; DECS.err = e.message; }
+  if (VIEW === "decisoes") render();
+}
+function dcBy(by) {
+  return by === "agent" ? `<span class="dc-by dc-by--agent" title="Escrito pelos agentes do Onça; não vai para o PDF">proposta dos agentes</span>`
+    : `<span class="dc-by" title="Registrado por uma pessoa">registrado por pessoa</span>`;
+}
+function dcKv(rows) {
+  return `<dl class="dc-kv">` + rows.filter(r => r).map(([k, v]) => `<dt>${U.esc(k)}</dt><dd>${v}</dd>`).join("") + `</dl>`;
+}
+function dcSources(src) {
+  if (!src || !src.length) return `<p class="hd-note" style="padding:0 var(--s3)">Sem fontes registradas.</p>`;
+  return `<ul class="dc-src">` + src.map(s => `<li>${U.esc(s.source || "fonte")}${s.as_of ? " · " + U.esc(s.as_of) : ""}` +
+    (s.url ? ` · <a href="${U.esc(s.url)}" target="_blank" rel="noopener">${U.esc(clipW(s.url, 70))}</a>` : "") + `</li>`).join("") + `</ul>`;
+}
+function decDetail(st) {
+  if (st.loading) return U.empty("Carregando…", "", "○");
+  if (st.err) return U.empty(st.err, "", "○");
+  const d = st.decision, dt = d.decided_text || {};
+  const adopted = d.board_adopted ? `sim${d.board_at ? ", em " + U.esc(U.fmtDate(d.board_at)) : ""}` : "não registrado";
+  let res = U.esc(d.outcome_label || "pendente");
+  if (d.outcome_at && d.outcome !== "pendente") res += `, em ${U.esc(U.fmtDate(d.outcome_at))}`;
+  if (d.outcome_note) res += ` — ${U.esc(d.outcome_note)}`;
+  const people = dcKv([
+    ["Identificador", `<code>${U.esc(d.decision_id)}</code>`],
+    ["Área", U.esc(d.board_name)],
+    d.question ? ["Pergunta", U.esc(d.question) + dcBy("person")] : null,
+    d.person_text ? ["Texto aprovado pelo conselho", U.esc(d.person_text) + dcBy("person")] : null,
+    ["Decisão", U.esc(d.verdict_label || "") + dcBy("person")],
+    ["Fundamentação", (d.rationale ? U.esc(d.rationale) : "—") + dcBy("person")],
+    ["Registrada por", U.esc(d.recorded_by) + ` · ${U.esc(U.fmtDate(d.created_at))}`],
+    ["Adotada pelo conselho", adopted],
+    ["Resultado", res],
+    ["Revisão", `${U.esc(U.fmtDate(d.review_at))} · <span class="dc-st dc-st--${U.esc(d.status)}">${U.esc(d.status_label)}</span>`],
+    d.evidence_ref ? ["Referência do item", `<code>${U.esc(d.evidence_ref)}</code>`] : null]);
+  let agents = "";
+  if (dt.by === "agent" && dt.text) agents += `<div class="dc-agent"><p>${U.esc(dt.text)}${dcBy("agent")}</p></div>`;
+  if (st.board_pack) agents += `<div class="cs-doc">${mdToHtml(st.board_pack)}</div>`;
+  else if (st.board_pack_state === "expirado") agents += `<p class="hd-note" style="padding:0 var(--s3) var(--s3)">O briefing completo expirou (retenção de 90 dias). A decisão, a pergunta e as fontes continuam aqui.</p>`;
+  const hist = (st.history || []).length ? `<ol class="dc-hist">` + st.history.map(h => `<li>${U.esc(U.fmtDate(h.at))} · ${U.esc(h.what)}` +
+      (h.field && h.what !== "registrada" ? ` · ${U.esc(h.field)}: ${U.esc(String(h.new))}` : "") +
+      (h.format ? ` · ${U.esc(String(h.format).toUpperCase())}` : "") + (h.by ? ` · ${U.esc(h.by)}` : "") + `</li>`).join("") + `</ol>`
+    : `<p class="hd-note" style="padding:0 var(--s3) var(--s3)">Sem alterações registradas.</p>`;
+  return `<h3 class="cs-h" style="padding:0 var(--s3)">O que as pessoas registraram</h3>${people}` +
+    (agents ? `<h3 class="cs-h" style="padding:0 var(--s3)">Proposta dos agentes <span class="hd-note">(fica só no Onça)</span></h3>${agents}` : "") +
+    `<h3 class="cs-h" style="padding:0 var(--s3)">Fontes</h3>${dcSources(d.sources)}` +
+    `<h3 class="cs-h" style="padding:0 var(--s3)">Histórico</h3>${hist}` +
+    `<div class="cs-row dc-acts"><button class="cs-btn" data-dx="pdf" data-id="${U.esc(d.decision_id)}">PDF para a ata</button>` +
+    `<button class="cs-btn cs-btn--no" data-dx="csv" data-id="${U.esc(d.decision_id)}">CSV</button></div>`;
+}
+function renderDecisoes(el) {
+  document.getElementById("pgTitle").innerHTML = `<span class="pg-k">Sala executiva<span class="pg-dash"> — </span></span>Decisões`;
+  document.getElementById("pgLede").textContent = "O registro das decisões da organização: o que foi decidido, por quem, com que fundamento e fontes, e o resultado.";
+  if (ADMIN || !Ctx.getIdToken()) {
+    el.innerHTML = `<div class="hoje">` + hojeSec("dc-off", "Decisões", null, "", U.empty(
+      ADMIN ? "O registro de decisões é das contas de organização, não da prévia de operador."
+            : "Entre com a conta da sua organização para ver o registro de decisões.", "", "○")) + `</div>`;
+    return;
+  }
+  if (DECS.data === null && !DECS.busy) decLoad();
+  const data = DECS.data || { decisions: [], counts: {}, boards: [] }, f = DECS.f, c = data.counts || {};
+  const opt = (v, label, cur) => `<option value="${U.esc(v)}"${v === cur ? " selected" : ""}>${U.esc(label)}</option>`;
+  const form = `<form class="dc-f" id="dcForm">
+    <label class="hd-note">Área<select name="board">${opt("", "Todas", f.board)}${(data.boards || []).map(b => opt(b.id, b.name, f.board)).join("")}</select></label>
+    <label class="hd-note">De<input type="date" name="from" value="${U.esc(f.from)}"></label>
+    <label class="hd-note">Até<input type="date" name="to" value="${U.esc(f.to)}"></label>
+    <label class="hd-note">Situação<select name="status">${opt("", "Todas", f.status)}${Object.entries(DC_ST).map(([k, v]) => opt(k, `${v} (${c[k] || 0})`, f.status)).join("")}</select></label>
+    <label class="hd-note dc-q">Busca<input type="search" name="q" maxlength="200" value="${U.esc(f.q)}" placeholder="pergunta, fundamentação, identificador…"></label>
+    </form>
+    <div class="cs-row dc-acts"><button class="cs-btn" data-dx="pdf" ${data.n ? "" : "disabled"}>PDF do filtro</button>
+      <button class="cs-btn cs-btn--no" data-dx="csv" ${data.n ? "" : "disabled"}>CSV do filtro</button>
+      <span class="cs-msg" role="status">${U.esc(DECS.err || DECS.msg)}</span></div>
+    <p class="hd-note" style="padding:0 var(--s3) var(--s3)">O PDF e o CSV levam só o que as pessoas registraram e as fontes citadas, com um identificador e o SHA-256 do conteúdo. A proposta dos agentes fica aqui.</p>`;
+  const rows = data.decisions || [];
+  const cur = DECS.det && (DECS.det.decision ? DECS.det.decision.decision_id : DECS.det.id);
+  const list = rows.length ? `<div class="panel__bd--flush">` + rows.map(d => `<button class="hoje-rec dc-row" data-dc="${U.esc(d.decision_id)}" aria-current="${d.decision_id === cur ? "true" : "false"}">
+      <span class="hd-note">${U.esc(dShort(d.date))} · ${U.esc(d.board_name)}</span>
+      <span class="dc-t"><b>${U.esc(d.verdict_label || "")}</b> · ${U.esc(clipW(d.question || d.person_text || (d.decided_text || {}).text || d.decision_id, 140))}</span>
+      <span class="dc-st dc-st--${U.esc(d.status)}">${U.esc(d.status_label)}</span></button>`).join("") + `</div>`
+    : U.empty(DECS.data === null || DECS.busy ? "Carregando…" : (data.total ? "Nenhuma decisão neste filtro." : "Nenhuma decisão registrada ainda. As decisões tomadas nos painéis e no Conselho aparecem aqui."), "", "○");
+  let html = hojeSec("dc-filtro", "Registro", data.total == null ? null : data.total, "filtrar e exportar", form) +
+    hojeSec("dc-lista", "Decisões", rows.length || null, "mais recentes primeiro", list);
+  if (DECS.det) html += hojeSec("dc-det", "Decisão", null, "como foi tomada", decDetail(DECS.det));
+  // a re-render while someone types in Busca keeps the cursor where it was
+  const ae = document.activeElement, typing = ae && ae.name === "q" && ae.closest && ae.closest("#dcForm");
+  const caret = typing ? ae.selectionStart : null;
+  el.innerHTML = `<div class="hoje cs">${html}</div>`;
+  if (typing) { const q2 = document.querySelector('#dcForm [name="q"]'); if (q2) { q2.focus(); q2.setSelectionRange(caret, caret); } }
+  const form_ = document.getElementById("dcForm");
+  if (form_) {
+    let t = null;
+    form_.addEventListener("submit", e => e.preventDefault());
+    form_.addEventListener("change", (e) => {
+      const n = e.target.name; if (!n || n === "q") return;
+      DECS.f[n] = e.target.value; DECS.det = null; decLoad();
+    });
+    const q = form_.querySelector('[name="q"]');
+    q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { DECS.f.q = q.value.trim(); decLoad(); }, 400); });
+  }
+  el.querySelectorAll("[data-dc]").forEach(b => b.addEventListener("click", () => decOpen(b.getAttribute("data-dc"))));
+  el.querySelectorAll("[data-dx]").forEach(b => b.addEventListener("click", () => decExport(b.getAttribute("data-dx"), b.getAttribute("data-id"))));
+  if (DECS.det && DECS.det.decision && !DECS.det._scrolled) {
+    DECS.det._scrolled = true; const s = document.getElementById("dc-det"); if (s) s.scrollIntoView({ block: "start" });
+  }
+}
 // --- #168 decisions from the phone: a second tap + optional note, idempotent, online-only ---
 // A decision is append-only (irreversible), so every Aprovar/Rejeitar asks for confirmation. The
 // idempotency key is minted at the FIRST tap and reused by every retry of that same choice, so a

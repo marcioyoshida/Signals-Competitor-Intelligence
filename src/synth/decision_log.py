@@ -25,6 +25,37 @@ from src.synth import entity_registry as _er
 _VERDICTS = {"aprovado", "rejeitado", "adiado"}
 _OUTCOMES = {"pendente", "favoravel", "desfavoravel", "neutro"}
 
+# #425 / ADR 033 addendum (owner, 2026-12-27): every decision is reviewed 90 days after it is
+# recorded. Decisions recorded before the field existed get the same date, computed on read.
+REVIEW_DAYS = 90
+_BY = {"agent", "person"}
+_MAX_SOURCES = 40
+
+
+def review_date(d: dict[str, Any]) -> str | None:
+    """The decision's review date (YYYY-MM-DD): stored, or 90 days after it was recorded."""
+    if d.get("review_at"):
+        return str(d["review_at"])[:10]
+    try:
+        at = _dt.datetime.fromisoformat(str(d.get("created_at") or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (at + _dt.timedelta(days=REVIEW_DAYS)).date().isoformat()
+
+
+def _clean_sources(sources: Any) -> list[dict[str, Any]]:
+    """Cited public sources kept on the decision (#425): name, date and link only, never text."""
+    out: list[dict[str, Any]] = []
+    for s in sources or []:
+        if not isinstance(s, dict):
+            continue
+        row = {k: str(s.get(k) or "").strip()[:300] or None for k in ("source", "as_of", "url")}
+        if row["url"] and not row["url"].startswith(("https://", "http://")):
+            row["url"] = None
+        if row["source"] or row["url"]:
+            out.append(row)
+    return out[:_MAX_SOURCES]
+
 # DEC-5 (#98) — decisions under ADR-018 governance (WRITE side). The reward-signal labels a
 # human stamps on a decision (its realized ``outcome`` and ``board_adopted`` flag) are the
 # highest-value fields the product produces (§E/§F). They get the same per-field provenance +
@@ -148,6 +179,9 @@ def record_decision(
     source: str = "curated",
     tenant: str | None = None,
     device: str | None = None,
+    question: str | None = None,
+    recommendation_by: str = "agent",
+    sources: Any = None,
     table: Any | None = None,
 ) -> dict[str, Any]:
     """Append a decision. Returns the stored item (incl. the generated ``decision_id``).
@@ -159,12 +193,19 @@ def record_decision(
     ``tenant`` is the deciding identity's tenant (a JWT caller may only touch its own tenant's
     decisions, #161); ``device`` = phone|tablet|desktop, so phone decisions are visible (#168).
     Raises ValueError on a bad verdict / empty recommendation, and :class:`AlreadyDecided` when
-    the tenant already holds a decision that closes the same item (#424)."""
+    the tenant already holds a decision that closes the same item (#424).
+
+    #425: ``question`` is what a person asked (a board brief's question), ``recommendation_by``
+    says who wrote the decided text (``agent`` — an officer's or the board brief's option — or
+    ``person``, when the board rewrote it), and ``sources`` are the cited public sources, kept
+    here because the board run they come from expires after 90 days."""
     verdict = (verdict or "").strip().lower()
     if verdict not in _VERDICTS:
         raise ValueError(f"verdict must be one of {sorted(_VERDICTS)}")
     if not (recommendation or "").strip():
         raise ValueError("recommendation required")
+    if recommendation_by not in _BY:
+        raise ValueError(f"recommendation_by must be one of {sorted(_BY)}")
     did = uuid.uuid4().hex[:16]
     item = {
         "pk": f"DECISION#{did}",
@@ -188,7 +229,11 @@ def record_decision(
         "outcome_note": None,
         "outcome_at": None,
         "references": [],
+        "question": " ".join(str(question or "").split())[:800] or None,
+        "recommendation_by": recommendation_by,
+        "sources": _clean_sources(sources) or None,
     }
+    item["review_at"] = review_date(item)
     _stamp(item, _GOVERNED_FIELDS, source)  # DEC-5: birth-provenance on the reward-signal labels
     t = _table(table)
     if item["tenant"] and is_closing(item):
@@ -203,7 +248,7 @@ def record_decision(
     else:
         _put(t, item)
     _er._log(f"DECISION#{did}", "record_decision", source,
-             {"field": "verdict", "new": verdict, "before": None, "officer": item["officer"]})
+             {"field": "verdict", "new": verdict, "before": None, "officer": item["officer"], "actor": actor})
     return item
 
 

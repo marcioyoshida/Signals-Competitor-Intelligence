@@ -14,7 +14,9 @@ Bedrock foundation models used for synthesis.
 | Entities registry | Curated per-entity record: identity, aliases, industry, ownership, classification, provenance | DynamoDB `OncaEntitiesTable` | No TTL. PITR + deletion protection enabled. Kept indefinitely — this is the commercial asset (ADR 002) |
 | Curation log | Append-only journal of every registry mutation | DynamoDB `OncaCurationLog` | No TTL. PITR + deletion protection. Append-only, kept indefinitely — it *is* the audit trail (ADR 018) |
 | Tenant entitlement | `{tenant_id: tier, modules[]}` | DynamoDB `OncaTenantConfig` | No TTL. PITR + deletion protection. Defines the per-tenant read boundary (ADR 016) |
-| Decision log & engagement telemetry | Officer decisions and card-level engagement events; since #161/#165 each carries the verified `tenant` and a device CLASS (phone/tablet/desktop — never a user agent) | Items inside `OncaEntitiesTable` — **not** separate tables | No TTL; inherits the entities table's retention. See gap below on tenant scoping |
+| Decision log & engagement telemetry | Officer and board decisions and card-level engagement events. Each carries the verified `tenant` and a device CLASS (phone/tablet/desktop — never a user agent). Since #425 a decision also keeps its review date (90 days), the question a person asked and the cited public sources (name, date, link — never the source text) | Items inside `OncaEntitiesTable` — **not** separate tables. A client reads its decisions only through the sparse `decisions_by_tenant` index (#424) | No TTL; inherits the entities table's retention. See gap 2 |
+| Board runs (#322) | A board brief: the question, the five boards' responses, options, dissents, cited facts | DynamoDB `OncaBoardRuns`, partition = tenant | **90 days** (TTL `expires_at`). A decision taken on a run outlives it: the register keeps the decision, the question and the sources, and says the brief has expired (#344 decides longer retention per contract) |
+| Decision exports (#425) | One journal row per PDF/CSV export: export id, content SHA-256, decision ids, scope, and a member code (never the login id) | `OncaCurationLog` (`DECISIONS#<tenant>` or `DECISION#<id>`) | Kept with the curation log |
 | Dashboard site | Built static site + `feed.json` copies | S3 (CloudFront origin) | Rebuilt on every deploy, public-access-blocked, TLS-enforced |
 | Identity | Login accounts, `custom:tenant`/`custom:tier` claims | Amazon Cognito | Retained across stack updates. No password ever touches Onça code — Cognito Hosted-UI/PKCE |
 | Push subscriptions (#167) | Per device: push-service endpoint URL, user id, tenant, officer, alert-type prefs, ids of already-notified events, per-day send/delivered/opened counters. **No finding content** | DynamoDB `OncaPushTable` | Until the user disables alerts, logs out, loses entitlement, or the push service reports the endpoint gone (then pruned) |
@@ -48,17 +50,17 @@ the shared SaaS one.
 
 ## Honest gaps — do not paper over these on the call
 
-1. **No automated retention/deletion policy on the DynamoDB stores.** No TTL
-   attribute is set on any table; the entities registry, curation log, tenant
-   config, decision log, and engagement telemetry are all retained indefinitely by
-   default, not by a stated policy. Asked "how is my data purged on request," the
-   honest answer today is: there is no automated purge; it would be a manual
-   delete.
+1. **No time-based retention on most DynamoDB stores.** Only board runs expire (90
+   days, TTL). The entities registry, curation log, tenant config, decision log and
+   engagement telemetry are retained indefinitely by default, not by a stated
+   policy. Account deletion (#251) removes the person's own rows; there is no
+   time-based purge.
 2. **Decision log and engagement telemetry are not separate, more restrictively
-   controlled tables** — they are items co-located in `OncaEntitiesTable`, and
-   neither writes a `tenant_id` field; isolation for this data relies on the same
-   shared read-boundary pattern as the rest of the SaaS plane, not a stored
-   per-row tenant key.
+   controlled tables** — they are items co-located in `OncaEntitiesTable`. Each row
+   stores its `tenant`, and a client's reads (the feed and the decision register)
+   go only through the `decisions_by_tenant` index, with a second check on the row's
+   tenant. Onça's own pipeline (feed builder, decision metrics) still scans the
+   table, so isolation from Onça's operators is by process, not by table.
 3. **Access-log buckets (CloudFront + S3 server access logs) have no lifecycle
    rule** — they accumulate indefinitely, unlike the raw corpus's deliberate
    395-day expiry.
@@ -67,5 +69,6 @@ the shared SaaS one.
 
 - `grep -n "s3.Bucket(\|dynamodb.Table(\|point_in_time_recovery\|deletion_protection" infra/app.py`
 - `infra/harden_buckets.sh` — the raw-bucket 395-day lifecycle rule.
-- `src/synth/decision_log.py`, `src/synth/engagement_log.py` — storage location and lack of a `tenant_id`/TTL.
+- `src/synth/decision_log.py`, `src/synth/engagement_log.py` — storage location, the `tenant` key and the lack of a TTL.
+- `src/dashboard/decisions_register.py` — `EXPORT_FIELDS`, the allow-list of what a decision export may carry.
 - [auth-and-isolation](auth-and-isolation.md) — the operational backup posture and the read boundary.

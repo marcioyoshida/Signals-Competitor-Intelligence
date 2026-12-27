@@ -296,6 +296,8 @@ def test_ask_refuses_before_the_quota_and_the_model(monkeypatch):
 READERS = {   # every module that reads an entitlement, and how the individual plan is handled there
     "feed_api.py": "scope_feed_for_individual", "push.py": "is_individual_id", "act_api.py": "is_individual_id",
     "agent_ask.py": "is_individual_id", "invites.py": "is_individual_id", "digest_optin.py": "individual=True",
+    # #425: the decision register is the company's record (ADR 033); an individual gets 403
+    "decisions_api.py": "if is_individual_id(tenant)",
     # these need a non-empty cfg["modules"], which an individual account never has
     "ibis.py": 'cfg.get("modules")', "agent_api.py": "api_access_refusal",
     "api_keys_api.py": "api_access_refusal", "handler.py": "if not modules", "mcp_server.py": "if not modules",
