@@ -341,6 +341,8 @@ def get_tenant_config(tenant_id: str | None, *, table: Any | None = None) -> dic
         "app_lock_minutes": item.get("app_lock_minutes"),
         # #424: this client's own decision time before Onça, in hours (None = never recorded)
         "tdr_baseline_hours": float(item["tdr_baseline_hours"]) if item.get("tdr_baseline_hours") else None,
+        # #426/#448: board roles apply once set; dropped here, the role gate never switched on
+        "roles_on": bool(item.get("roles_on")) and not is_individual_id(tenant_id),
     }
 
 

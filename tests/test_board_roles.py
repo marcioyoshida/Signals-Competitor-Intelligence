@@ -352,3 +352,17 @@ def test_the_page_hides_record_controls_from_a_membro_and_shows_people_to_admini
     assert set(re.findall(r'"(set_member_role|hand_over_seat|team_status)"', team)) == {
         "set_member_role", "hand_over_seat", "team_status"}
     assert "Confirmar passagem" in team                         # a handover asks twice
+
+
+def test_roles_on_survives_the_real_config_read():
+    """#448: the role gate reads the tenant through get_tenant_config, which must keep the flag."""
+    class Row:
+        def __init__(self, item):
+            self.item = item
+
+        def get_item(self, Key):
+            return {"Item": dict(self.item, tenant_id=Key["tenant_id"])}
+
+    on = tenant_config.get_tenant_config(T, table=Row({"tier": "saas", "modules": ["banking"], "roles_on": True}))
+    off = tenant_config.get_tenant_config(T, table=Row({"tier": "saas", "modules": ["banking"]}))
+    assert roles.enforced(on) and not roles.enforced(off)
