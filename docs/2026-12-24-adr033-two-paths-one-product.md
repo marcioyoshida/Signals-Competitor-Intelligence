@@ -122,7 +122,8 @@ with the same licence, so a member can't show the board what they saw.
 
 ## Addendum 2026-12-25: decision support when work moves to AI (user story #437)
 
-- **Status:** Proposed. The owner asked for it, but hasn't accepted it yet. Nothing in it is built.
+- **Status:** Proposed. The owner answered two of its three questions on 2026-12-27 (below), but
+  hasn't accepted it as a whole. Nothing in it is built.
 
 ### Why
 
@@ -164,8 +165,9 @@ every change is journaled with its source. What is missing:
      watch: a company, a rule or consultation, or an indicator.
 4. **Record it.** In the meeting the decision is recorded with choice, rationale, who decided and
    board adoption. Every part is labelled **proposed by an agent** or **written by a person**, and
-   the agents' recommendation stays visible next to the verdict. The PDF for the minutes (#425)
-   carries both.
+   the agents' recommendation stays visible next to the verdict **in Onça only**. The PDF for the
+   minutes (#425) carries what the board recorded and its cited sources, not the agents'
+   recommendation (owner, 2026-12-27).
 5. **Watch it.** Later the consultation becomes a final rule, which touches one assumption. The
    decision's owner and the board get *the grounds of this decision changed*, with the new source.
    That asks for a review; it doesn't reopen the decision on its own. On the review date Onça asks
@@ -184,10 +186,14 @@ every change is journaled with its source. What is missing:
 - [ ] Meeting dates per company account, and the brief generated before each one. Paid path only;
   individuals get no board brief (decision 4).
 - [ ] A decision may hold `assumptions: [{text, watch: {kind: entity|rule|indicator, id}}]`, a
-  `review_at` date and an `owner_seat`. Existing decisions stay valid without them.
+  `review_at` date and an `owner_seat`. `review_at` is set 90 days after the decision is recorded
+  (owner, 2026-12-27). Existing decisions stay valid without these fields.
 - [ ] Every agent-written field carries `proposed_by: agent` and the agent's id. Person-written
-  fields carry the person's role, and the register and PDF show the difference. This builds on the
+  fields carry the person's role, and the register in Onça shows the difference. This builds on the
   existing provenance stamps.
+- [ ] The minutes PDF holds only what people recorded (choice, rationale, who decided, adoption,
+  outcome) and the cited sources. A test proves that no agent-written field, including the agents'
+  recommendation and dissent, reaches the PDF or the CSV.
 - [ ] **No agent records a verdict, outcome or adoption.** Agents may only propose; tests prove that
   an agent actor is refused on those three fields (ADR 021's human decision step).
 - [ ] *Grounds changed* alert: a new card or rule event that matches a watched assumption notifies
@@ -217,9 +223,11 @@ An *AI and workforce* market thread is a separate ticket. It would combine CVM f
 by company number (#430), headcount from the FRE forms (ported from Onça Setorial) and trade press
 already ingested, with no new Google News searches.
 
-### Open questions (owner)
+### Owner answers (2026-12-27)
 
-- Does the agents' recommendation belong in the minutes PDF, or only in Onça? It shows where the
-  board disagreed with the agents.
-- What is the default review date: 90 days, or one per decision?
+- **The agents' recommendation stays in Onça only.** It is not in the minutes PDF or the CSV export.
+- **Review at 90 days** after the decision is recorded.
+
+### Open question (owner)
+
 - Who may hand a seat over: the member, the company admin, or both?
