@@ -308,9 +308,11 @@ def api_handler(event: dict[str, Any], context: Any, *, table: Any | None = None
 # ---- notifier ---------------------------------------------------------------------------------
 def notify(feed: dict[str, Any], subs: list[dict[str, Any]], *, now: dt.datetime, send: Any,
            save: Any, drop: Any, bump: Any, scope: Any, modules: Any,
-           tenant_prefs: Any = None, person: Any = None) -> dict[str, int]:
+           tenant_prefs: Any = None, person: Any = None, extra: Any = None) -> dict[str, int]:
     """One pass over every subscription. Pure orchestration — I/O is injected (tests).
-    ``person(cfg, sub)`` (#419) puts that login's own preferences over the organisation's."""
+    ``person(cfg, sub)`` (#419) puts that login's own preferences over the organisation's.
+    ``extra(sub)`` (#447) adds that person's own events, e.g. the changed grounds of a decision
+    they own; they count whatever the alert types chosen, under the same quiet hours and cap."""
     tally = {"sent": 0, "skipped_quiet": 0, "capped": 0, "pruned": 0, "failed": 0, "primed": 0}
     today = _today(now)
     for s in subs:
@@ -338,6 +340,8 @@ def notify(feed: dict[str, Any], subs: list[dict[str, Any]], *, now: dt.datetime
         evs = alert_events(sc, types, now=now.date(), only=only)
         if watch and ap["push"]:
             evs += wl.watch_events(sc, watch, now=now.date())
+        if extra:
+            evs += list(extra(s) or [])
         seen = set(s.get("seen") or [])
         new = [e for e in evs if f"{e[0]}:{e[1]}" not in seen]
         s["seen"] = sorted(seen | {f"{a}:{b}" for a, b in evs})[-500:]
@@ -376,6 +380,40 @@ def notify(feed: dict[str, Any], subs: list[dict[str, Any]], *, now: dt.datetime
                  sent_today=int(s.get("sent_today") or 0) + 1, last_sent=now.isoformat())
         save(s); tally["sent"] += 1
     return tally
+
+
+def grounds_sweep(feed: dict[str, Any], *, scope: Any, modules: Any, tenants: list[str] | None = None,
+                  decisions_of: Any = None, save: Any = None, journal: Any = None) -> dict[tuple[str, str], list[str]]:
+    """#447: raise the changed grounds of every account's open decisions, each account read in its
+    own scope. Returns {(tenant, owner seat): [event keys]} for the push below. I/O injectable."""
+    from src.synth import decision_log, entity_registry as _er, grounds
+
+    if tenants is None:
+        from src.dashboard.tenant_config import list_tenant_items
+
+        tenants = sorted({str(i.get("tenant_id")) for i in list_tenant_items() if i.get("tenant_id")})
+    dt_ = None
+    if not decisions_of or not save:
+        import boto3   # NOT ONCA_ENTITIES_TABLE: that name would switch on registry loading here
+
+        dt_ = boto3.resource("dynamodb").Table(os.environ["ONCA_DECISIONS_TABLE"])
+    decisions_of = decisions_of or (lambda t: decision_log.list_tenant_decisions(t, table=dt_))
+    save = save or (lambda d, asm, new: decision_log.save_grounds(
+        d["decision_id"], asm, (list(d.get("grounds") or []) + new)[-grounds.MAX_EVENTS:],
+        expect_v=int(d.get("asm_v") or 0), table=dt_))
+    journal = journal or (lambda did, e: _er._log(f"DECISION#{did}", "grounds_changed", "structured",
+                                                  {k: e.get(k) for k in ("a", "key", "what", "date", "url")}))
+    scoped: dict[tuple[str, ...], dict[str, Any]] = {}
+
+    def feed_of(t: str) -> dict[str, Any] | None:
+        mods = tuple(sorted(modules(t, None)))
+        if not mods:
+            return None
+        if mods not in scoped:
+            scoped[mods] = scope(feed, list(mods))
+        return scoped[mods]
+
+    return grounds.sweep(tenants, decisions_of=decisions_of, feed_of=feed_of, save=save, journal=journal)
 
 
 def notifier_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
@@ -420,9 +458,19 @@ def notifier_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             print(f"push: send error {type(exc).__name__}")
             return 599
 
+    owed: dict[tuple[str, str], list[str]] = {}
+    try:   # #447 — never blocks the alerts themselves
+        owed = grounds_sweep(feed, scope=scope_feed_to_modules, modules=modules)
+        print(f"grounds sweep: {sum(len(v) for v in owed.values())} event(s) for {len(owed)} seat(s)")
+    except Exception as exc:  # noqa: BLE001
+        print(f"grounds sweep failed: {type(exc).__name__}: {str(exc)[:200]}")
+
+    def extra(s: dict[str, Any]) -> list[tuple[str, str]]:
+        return [("grounds", k) for k in owed.get((str(s.get("tenant") or ""), str(s.get("user") or "")), [])]
+
     tally = notify(feed, subs, now=dt.datetime.now(BRT), send=send,
                    save=lambda s: t.put_item(Item=s), drop=lambda s: t.delete_item(Key={"pk": s["pk"]}),
                    bump=lambda k: _bump(k, table=t), scope=scope_feed_to_modules, modules=modules,
-                   tenant_prefs=tenant_prefs, person=person_prefs.effective)
+                   tenant_prefs=tenant_prefs, person=person_prefs.effective, extra=extra)
     print(f"push notifier: {tally} over {len(subs)} subscription(s)")
     return tally

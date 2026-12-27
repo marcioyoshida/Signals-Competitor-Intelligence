@@ -244,3 +244,19 @@ already ingested, with no new Google News searches.
 - The last administrador can't be demoted or delete their account until someone else holds the role.
 - A handover moves only the seat's open decisions. Watched companies move when the individual
   plan's preferences are on (#419).
+
+### How the assumption watch is built (#447, 2026-12-27)
+
+- A premise names one thing Onça already watches, by id: a company in the registry, a rule (its
+  lifecycle card or a sector event) or an indicator (Selic, a Focus median). It must be inside the
+  account's licence.
+- When a premise is saved, Onça keeps a baseline of the evidence that exists that day. Only
+  evidence that is new after that counts: a new alert or enforcement or distress record for the
+  company; a new act on the rule, or a later act that amends or revokes it; a new Selic rate or a
+  Focus median that moves 0.25 points. No text matching and no model call.
+- The hourly push run sweeps every account's open decisions in that account's own scope. Each
+  event is stored on the decision once and journaled, and the owner seat gets the usual
+  content-free push. Decisões shows it to the account under *Pedem atenção*.
+- A secretaria or administrador marks the change as reviewed; the decision is not reopened. After
+  the review date, the decision asks for its outcome there too.
+- Premises written by a person go into the PDF and the CSV; premises an agent proposed don't.

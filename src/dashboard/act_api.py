@@ -367,8 +367,13 @@ def _act_record_decision(args: dict[str, Any], actor: str) -> tuple[str, int, di
                                 "already_decided": True,
                                 "decision_id": exc.existing.get("decision_id"),
                                 "verdict": exc.existing.get("verdict")}
-    return "applied", 200, {"decision_id": item["decision_id"], "verdict": item["verdict"],
-                            "officer": item.get("officer"), "industry": item.get("industry")}
+    out = {"decision_id": item["decision_id"], "verdict": item["verdict"],
+           "officer": item.get("officer"), "industry": item.get("industry")}
+    if args.get("assumptions"):     # #447: premises with the decision; a bad one never undoes it
+        _o, code, res = _set_premises(item["decision_id"], args["assumptions"], args, actor)
+        out["assumptions" if code == 200 else "assumptions_error"] = (
+            res.get("assumptions") if code == 200 else res.get("error"))
+    return "applied", 200, out
 
 
 def _act_set_outcome(args: dict[str, Any], actor: str) -> tuple[str, int, dict[str, Any]]:
@@ -1082,6 +1087,97 @@ def _act_set_tenant_admin(args: dict[str, Any], actor: str) -> tuple[str, int, d
     return "applied", 200, {"tenant_id": tenant, **res}
 
 
+# ---- #447 assumption watch: the premises a decision rests on, and their changed grounds ------
+_FEED_CACHE: dict[str, Any] = {}
+
+
+def _account_feed(tenant: str) -> dict[str, Any]:
+    """The published feed scoped to the account's licence exactly as its alerts are (cached per
+    ETag in this container). A premise may only name something inside it."""
+    import boto3
+
+    from src.dashboard.feed_builder import scope_feed_to_modules
+    from src.dashboard.push import modules_for
+
+    bucket = os.environ["ONCA_SITE_BUCKET"]
+    s3 = boto3.client("s3")
+    tag = s3.head_object(Bucket=bucket, Key="feed.json").get("ETag", "")
+    if _FEED_CACHE.get("tag") != tag:
+        _FEED_CACHE.clear()
+        _FEED_CACHE.update(tag=tag, feed=json.loads(s3.get_object(Bucket=bucket, Key="feed.json")["Body"].read()))
+    mods = modules_for(tenant, None, individual=True)
+    key = "scope:" + ",".join(sorted(mods))
+    if key not in _FEED_CACHE:
+        _FEED_CACHE[key] = scope_feed_to_modules(_FEED_CACHE["feed"], mods) if mods else {}
+    return _FEED_CACHE[key]
+
+
+def _act_assumption_options(args: dict[str, Any], actor: str) -> tuple[str, int, dict[str, Any]]:
+    """apply (read): what a premise may watch in the caller's account — companies, rules, indicators."""
+    from src.synth import grounds
+
+    tenant = str(args.get("tenant") or "").strip()
+    if not tenant:
+        return "blocked", 403, {"error": "só para contas"}
+    try:
+        return "noop", 200, {"options": grounds.options(_account_feed(tenant))}
+    except Exception as exc:  # noqa: BLE001
+        print(f"Warning: assumption options failed: {type(exc).__name__}")
+        return "blocked", 503, {"error": "não foi possível carregar as opções agora"}
+
+
+def _set_premises(did: str, raw: Any, args: dict[str, Any], actor: str) -> tuple[str, int, dict[str, Any]]:
+    from src.synth import decision_log, grounds
+
+    d = decision_log.get_decision(did)
+    if not d:
+        return "blocked", 404, {"error": "decisão não encontrada"}
+    if str(d.get("outcome") or "pendente") != "pendente":
+        return "blocked", 409, {"reason": "closed", "error": "a decisão já tem resultado; as premissas ficam como estão"}
+    tenant = str(args.get("tenant") or d.get("tenant") or "").strip()
+    try:
+        feed = _account_feed(tenant) if tenant else {}
+        clean = grounds.clean(raw, feed, previous=d.get("assumptions") or [], role=args.get("_role"))
+    except grounds.Invalid as exc:
+        return "blocked", 400, {"error": str(exc)}
+    except Exception as exc:  # noqa: BLE001 - no feed, no baseline: refuse rather than guess
+        print(f"Warning: premises feed unavailable: {type(exc).__name__}")
+        return "blocked", 503, {"error": "não foi possível verificar as premissas agora; tente de novo"}
+    try:
+        v = decision_log.set_assumptions(did, clean, actor=actor, role=args.get("_role"),
+                                         expect_v=int(d.get("asm_v") or 0))
+    except Exception as exc:  # noqa: BLE001
+        if "ConditionalCheckFailed" in type(exc).__name__ or "ConditionalCheckFailed" in str(exc):
+            return "blocked", 409, {"reason": "changed", "error": "a decisão mudou; recarregue e tente de novo"}
+        raise
+    return "applied", 200, {"decision_id": did, "assumptions": grounds.public({"assumptions": clean})["assumptions"],
+                            "version": v}
+
+
+def _act_set_assumptions(args: dict[str, Any], actor: str) -> tuple[str, int, dict[str, Any]]:
+    """apply (secretaria/administrador once roles are on): replace an open decision's premises
+    (``decision_id``, ``assumptions: [{text, watch: {kind, id}}]``). Each new premise gets the
+    baseline of what exists today; a kept one keeps its own."""
+    did = str(args.get("decision_id") or "").strip()
+    if not did:
+        return "blocked", 400, {"error": "decision_id required"}
+    return _set_premises(did, args.get("assumptions"), args, actor)
+
+
+def _act_review_grounds(args: dict[str, Any], actor: str) -> tuple[str, int, dict[str, Any]]:
+    """apply (secretaria/administrador once roles are on): mark the changed grounds as reviewed."""
+    from src.synth import decision_log
+
+    did = str(args.get("decision_id") or "").strip()
+    try:
+        at = decision_log.review_grounds(did, actor=actor, role=args.get("_role"))
+    except Exception as exc:  # noqa: BLE001
+        if "ConditionalCheckFailed" in type(exc).__name__ or "ConditionalCheckFailed" in str(exc):
+            return "blocked", 409, {"error": "nada a revisar nesta decisão"}
+        raise
+    return "applied", 200, {"decision_id": did, "grounds_reviewed_at": at}
+
+
 # ---- #328 board brief (ADR 031): start a run, read its status --------------------------------
 _BOARD_REFUSALS = {
     "tenant_not_provisioned": "o briefing de conselho pertence a uma conta de organização",
@@ -1275,15 +1371,16 @@ _MODEL_INTENTS = frozenset({"model_status", "connect_model", "test_model", "disc
 # report_feedback: the client's free text must not be copied into the curation journal.
 _NO_JOURNAL = frozenset({"record_engagement", "list_product_radar", "report_feedback", "list_feedback",
                          "board_run_status",
-                         "team_status"})   # #426: a read on every visit; role changes journal themselves
+                         "team_status", "assumption_options"})   # #426: a read on every visit; role changes journal themselves
 
 # results that must not be kept as an idempotency replay (#249: an invite code is shown once)
-_NO_REPLAY = frozenset({"issue_invite", "board_run_status", "team_status"})  # a status must be read fresh
+_NO_REPLAY = frozenset({"issue_invite", "board_run_status", "team_status", "assumption_options"})  # a status must be read fresh
 
 # DEC-6: decision-management intents operate ON a decision — they must NOT be linked back as
 # "actions authorized BY" that decision (would self-reference).
 _DECISION_INTENTS = frozenset({"record_decision", "set_outcome", "set_board_adoption", "decide_board_brief",
-                               "set_tdr_baseline", "append_reference", "record_engagement"})
+                               "set_tdr_baseline", "append_reference", "record_engagement",
+                               "set_assumptions", "review_grounds"})
 
 
 # intent -> (execution class, handler, journal-subject key in args)
@@ -1344,7 +1441,12 @@ _CATALOG: dict[str, tuple[str, Callable[..., tuple[str, int, dict[str, Any]]], s
     "set_member_role": (APPLY, _act_set_member_role, None),
     "hand_over_seat": (APPLY, _act_hand_over_seat, None),
     "set_tenant_admin": (APPLY, _act_set_tenant_admin, "tenant_id"),   # operator only
+    # #447 assumption watch
+    "assumption_options": (APPLY, _act_assumption_options, None),
+    "set_assumptions": (APPLY, _act_set_assumptions, "decision_id"),
+    "review_grounds": (APPLY, _act_review_grounds, "decision_id"),
 }
+_PREMISE_INTENTS = frozenset({"assumption_options", "set_assumptions", "review_grounds"})
 _TEAM_INTENTS = frozenset({"team_status", "set_member_role", "hand_over_seat"})
 _BOARD_INTENTS = frozenset({"board_brief", "board_run_status", "decide_board_brief"})
 
@@ -1353,11 +1455,12 @@ _BOARD_INTENTS = frozenset({"board_brief", "board_run_status", "decide_board_bri
 _SELF_SERVICE = frozenset({"record_decision", "set_outcome", "set_board_adoption",
                            "append_reference", "record_engagement", "report_feedback",
                            "delete_account", "join_company", "set_watchlist", *_MODEL_INTENTS, *_BOARD_INTENTS,
-                           *_TEAM_INTENTS})
+                           *_TEAM_INTENTS, *_PREMISE_INTENTS})
 # #251: intents that only ever act on the verified caller — no origin-secret operator, no MCP.
 _SELF_ONLY = frozenset({"delete_account", "join_company"})
 # of those, the ones that act on an EXISTING decision — tenant-checked before they run
-_ON_DECISION = frozenset({"set_outcome", "set_board_adoption", "append_reference"})
+_ON_DECISION = frozenset({"set_outcome", "set_board_adoption", "append_reference",
+                          "set_assumptions", "review_grounds"})
 
 
 def catalog() -> dict[str, str]:

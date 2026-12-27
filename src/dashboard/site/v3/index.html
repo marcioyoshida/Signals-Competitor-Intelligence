@@ -572,6 +572,16 @@
   .hoje-rec.dc-row { display:grid; grid-template-columns:auto 1fr auto; gap:var(--s1) var(--s2); align-items:baseline; text-align:left; width:100%; }
   .hoje-rec.dc-row[aria-current="true"] { background:var(--surface-2, rgba(127,127,127,.08)); }
   .dc-row .dc-t { overflow-wrap:anywhere; }
+  /* #447 premises and changed grounds */
+  .dc-prem { margin:0; padding:0 var(--s3) var(--s2) calc(var(--s3) + 1em); }
+  .dc-prem li { margin:0 0 var(--s1); overflow-wrap:anywhere; }
+  .dc-x { padding:0 var(--s2); min-height:0; font-size:12px; }
+  .dc-gr { margin:0 var(--s3) var(--s3); padding:var(--s2) var(--s3); border-left:3px solid var(--line, rgba(127,127,127,.35)); }
+  .dc-gr--open { border-left-color:var(--t-high); }
+  .dc-gr p { margin:0 0 var(--s1); } .dc-gr .dc-src { padding-left:1em; }
+  .dc-gr-b { color:var(--t-high); font-size:12px; white-space:nowrap; }
+  .dc-premf { padding:0 var(--s3) var(--s3); }
+  body.role-membro .dc-premf, body.role-membro [data-prx], body.role-membro [data-grv], body.role-membro .dc-oc { display:none; }
   @media (max-width: 560px) { .hoje-rec.dc-row { grid-template-columns:1fr auto; } .dc-row > .hd-note { grid-column:1 / -1; } }
   .dc-st { font-size:var(--fs-meta); font-weight:700; color:var(--muted); white-space:nowrap; }
   .dc-st--vencida { color:var(--t-high); } .dc-st--concluida { color:var(--ok); }
@@ -4912,6 +4922,8 @@ function decDetail(st) {
   return `<h3 class="cs-h" style="padding:0 var(--s3)">O que as pessoas registraram</h3>${people}` +
     (agents ? `<h3 class="cs-h" style="padding:0 var(--s3)">Proposta dos agentes <span class="hd-note">(fica só no Onça)</span></h3>${agents}` : "") +
     `<h3 class="cs-h" style="padding:0 var(--s3)">Fontes</h3>${dcSources(d.sources)}` +
+    `<h3 class="cs-h" style="padding:0 var(--s3)">Premissas <span class="hd-note">(o Onça avisa quando mudam)</span></h3>${premSection(d)}` +
+    dcOutcome(d) +
     `<h3 class="cs-h" style="padding:0 var(--s3)">Histórico</h3>${hist}` +
     `<div class="cs-row dc-acts"><button class="cs-btn" data-dx="pdf" data-id="${U.esc(d.decision_id)}">PDF para a ata</button>` +
     `<button class="cs-btn cs-btn--no" data-dx="csv" data-id="${U.esc(d.decision_id)}">CSV</button></div>`;
@@ -4944,9 +4956,15 @@ function renderDecisoes(el) {
   const list = rows.length ? `<div class="panel__bd--flush">` + rows.map(d => `<button class="hoje-rec dc-row" data-dc="${U.esc(d.decision_id)}" aria-current="${d.decision_id === cur ? "true" : "false"}">
       <span class="hd-note">${U.esc(dShort(d.date))} · ${U.esc(d.board_name)}</span>
       <span class="dc-t"><b>${U.esc(d.verdict_label || "")}</b> · ${U.esc(clipW(d.question || d.person_text || (d.decided_text || {}).text || d.decision_id, 140))}</span>
-      <span class="dc-st dc-st--${U.esc(d.status)}">${U.esc(d.status_label)}</span></button>`).join("") + `</div>`
+      <span>${d.grounds_open ? `<span class="dc-gr-b">fundamentos mudaram</span> · ` : ""}<span class="dc-st dc-st--${U.esc(d.status)}">${U.esc(d.status_label)}</span></span></button>`).join("") + `</div>`
     : U.empty(DECS.data === null || DECS.busy ? "Carregando…" : (data.total ? "Nenhuma decisão neste filtro." : "Nenhuma decisão registrada ainda. As decisões tomadas nos painéis e no Conselho aparecem aqui."), "", "○");
-  let html = hojeSec("dc-filtro", "Registro", data.total == null ? null : data.total, "filtrar e exportar", form) +
+  const att = rows.filter(d => d.grounds_open || d.status === "vencida");
+  const attHtml = att.length ? `<div class="panel__bd--flush">` + att.map(d => `<button class="hoje-rec dc-row" data-dc="${U.esc(d.decision_id)}">
+      <span class="hd-note">${U.esc(dShort(d.date))} · ${U.esc(d.board_name)}</span>
+      <span class="dc-t">${U.esc(clipW(d.question || d.person_text || (d.decided_text || {}).text || d.decision_id, 120))}</span>
+      <span class="dc-gr-b">${d.grounds_open ? "fundamentos mudaram" : "registre o resultado"}</span></button>`).join("") + `</div>` : "";
+  let html = (att.length ? hojeSec("dc-atencao", "Pedem atenção", att.length, "revisão vencida ou fundamentos que mudaram", attHtml) : "") +
+    hojeSec("dc-filtro", "Registro", data.total == null ? null : data.total, "filtrar e exportar", form) +
     hojeSec("dc-lista", "Decisões", rows.length || null, "mais recentes primeiro", list);
   if (DECS.det) html += hojeSec("dc-det", "Decisão", null, "como foi tomada", decDetail(DECS.det));
   if (TEAM.data && TEAM.data.roles_on) {
@@ -4973,9 +4991,105 @@ function renderDecisoes(el) {
   el.querySelectorAll("[data-dc]").forEach(b => b.addEventListener("click", () => decOpen(b.getAttribute("data-dc"))));
   el.querySelectorAll("[data-dx]").forEach(b => b.addEventListener("click", () => decExport(b.getAttribute("data-dx"), b.getAttribute("data-id"))));
   teamWire(el);
+  premWire(el);
   if (DECS.det && DECS.det.decision && !DECS.det._scrolled) {
     DECS.det._scrolled = true; const s = document.getElementById("dc-det"); if (s) s.scrollIntoView({ block: "start" });
   }
+}
+// ---- #447 assumption watch: what a decision rests on. Each premise names one thing Onça already
+// watches (a company, a rule, an indicator) by id; the hourly sweep raises what changed since the
+// premise was saved. A change asks for a review; the decision stays as it was.
+const PREM = { opts: null, loading: false, msg: "", err: "", busy: false };
+const PREM_KIND = { entity: "empresa", rule: "norma", indicator: "indicador" };
+function premLoadOpts() {
+  if (PREM.opts || PREM.loading) return;
+  PREM.loading = true;
+  conselhoAct("assumption_options", {}).then(r => {
+    PREM.opts = r.status < 400 ? (r.body.options || {}) : {};
+    if (r.status >= 400) PREM.err = r.body.error || "não foi possível carregar as opções";
+  }).catch(e => { PREM.opts = {}; PREM.err = e.message; })
+    .finally(() => { PREM.loading = false; if (VIEW === "decisoes") render(); });
+}
+function premSection(d) {
+  const open = (d.outcome || "pendente") === "pendente", may = teamMayRecord(), asm = d.assumptions || [];
+  const list = asm.length ? `<ul class="dc-prem">` + asm.map((a, i) => `<li>${U.esc(a.text)} <span class="hd-note">· acompanha ${U.esc(PREM_KIND[a.kind] || a.kind)}: ${U.esc(a.label || a.watch)}</span>${dcBy(a.by)}` +
+      (open && may ? ` <button class="cs-btn cs-btn--no dc-x" data-prx="${i}" aria-label="Remover esta premissa">remover</button>` : "") + `</li>`).join("") + `</ul>`
+    : `<p class="hd-note" style="padding:0 var(--s3)">Nenhuma premissa registrada.${open ? " Diga em que esta decisão se apoia, e o Onça avisa quando isso mudar." : ""}</p>`;
+  let gr = "";
+  const evs = d.grounds || [];
+  if (evs.length) {
+    const rev = d.grounds_reviewed_at || "";
+    gr = `<div class="dc-gr${d.grounds_open ? " dc-gr--open" : ""}"><p><b>${d.grounds_open ? "Os fundamentos desta decisão mudaram" : "Mudanças nos fundamentos"}</b>` +
+      (d.grounds_open ? ` <span class="hd-note">· pede revisão; a decisão continua como está</span>` : (rev ? ` <span class="hd-note">· revisto em ${U.esc(U.fmtDate(rev))}</span>` : "")) +
+      `</p><ul class="dc-src">` + evs.slice().reverse().map(e => `<li>${U.esc(U.fmtDate(e.date || e.seen_at))} · ${U.esc(e.what || "mudança")}` +
+        (e.title ? " · " + U.esc(clipW(e.title, 120)) : "") +
+        (e.url ? ` · <a href="${U.esc(e.url)}" target="_blank" rel="noopener">fonte</a>` : "") +
+        (e.premise ? `<br><span class="hd-note">premissa: ${U.esc(clipW(e.premise, 120))}</span>` : "") + `</li>`).join("") + `</ul>` +
+      (d.grounds_open && may ? `<div class="cs-row"><button class="cs-btn" data-grv="${U.esc(d.decision_id)}">Marcar como revisto</button></div>` : "") + `</div>`;
+  }
+  let form = "";
+  if (open && may && asm.length < 8) {
+    premLoadOpts();
+    const o = PREM.opts;
+    if (!o) form = `<p class="hd-note" style="padding:0 var(--s3)">Carregando o que pode ser acompanhado…</p>`;
+    else {
+      const sel = k => (o[k] || []).map(x => `<option value="${U.esc(k + "|" + x.id)}">${U.esc(clipW(x.label, 80))}</option>`).join("");
+      form = `<form class="dc-f dc-premf" id="premForm" data-id="${U.esc(d.decision_id)}">
+        <label class="hd-note dc-q">Premissa<input name="text" maxlength="300" required placeholder="ex.: a Selic fica acima de 12% até a revisão"></label>
+        <label class="hd-note dc-q">O que acompanhar<select name="watch" required><option value="">escolha…</option>
+          <optgroup label="Indicadores">${sel("indicator")}</optgroup><optgroup label="Normas">${sel("rule")}</optgroup>
+          <optgroup label="Empresas">${sel("entity")}</optgroup></select></label>
+        <button class="cs-btn" type="submit"${PREM.busy ? " disabled" : ""}>Adicionar premissa</button></form>`;
+    }
+  }
+  const msg = (PREM.err || PREM.msg) ? `<p class="cs-msg" role="status" style="padding:0 var(--s3)">${U.esc(PREM.err || PREM.msg)}</p>` : "";
+  return gr + list + form + msg;
+}
+// On (and after) the review date Onça asks for the outcome; only a recording role sees the control.
+function dcOutcome(d) {
+  if ((d.outcome || "pendente") !== "pendente" || !teamMayRecord()) return "";
+  const late = d.status === "vencida";
+  return `<h3 class="cs-h" style="padding:0 var(--s3)">${late ? "A data de revisão passou: registre o resultado" : "Resultado"}</h3>
+    <div class="cs-row dc-oc"><select class="dc-ocsel" aria-label="Resultado observado"><option value="">escolha…</option>
+      <option value="favoravel">favorável</option><option value="desfavoravel">desfavorável</option><option value="neutro">neutro</option></select>
+      <button class="cs-btn" data-oc="${U.esc(d.decision_id)}">Registrar resultado</button></div>`;
+}
+function premAfter(id, r, okMsg) {
+  PREM.busy = false;
+  if (r.status < 400) { PREM.msg = okMsg; PREM.err = ""; decOpen(id); decLoad(); }
+  else { PREM.err = (r.body && r.body.error) || ("HTTP " + r.status); if (VIEW === "decisoes") render(); }
+}
+function premSave(d, list, okMsg) {
+  PREM.busy = true; PREM.msg = "salvando…"; PREM.err = "";
+  conselhoAct("set_assumptions", { decision_id: d.decision_id,
+    assumptions: list.map(a => ({ text: a.text, watch: { kind: a.kind, id: a.watch } })) })
+    .then(r => premAfter(d.decision_id, r, okMsg)).catch(e => premAfter(d.decision_id, { status: 599, body: { error: e.message } }, ""));
+}
+function premWire(el) {
+  const d = DECS.det && DECS.det.decision;
+  if (!d) return;
+  const f = el.querySelector("#premForm");
+  if (f) f.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = f.text.value.trim(), w = f.watch.value, i = w.indexOf("|");
+    if (!text || i < 0) return;
+    premSave(d, [...(d.assumptions || []), { text, kind: w.slice(0, i), watch: w.slice(i + 1) }], "premissa adicionada; o Onça acompanha a partir de hoje");
+  });
+  el.querySelectorAll("[data-prx]").forEach(b => b.addEventListener("click", () => {
+    const i = +b.getAttribute("data-prx");
+    premSave(d, (d.assumptions || []).filter((_, j) => j !== i), "premissa removida");
+  }));
+  el.querySelectorAll("[data-grv]").forEach(b => b.addEventListener("click", () => {
+    PREM.busy = true;
+    conselhoAct("review_grounds", { decision_id: d.decision_id })
+      .then(r => premAfter(d.decision_id, r, "mudança marcada como revista")).catch(e => premAfter(d.decision_id, { status: 599, body: { error: e.message } }, ""));
+  }));
+  el.querySelectorAll("[data-oc]").forEach(b => b.addEventListener("click", () => {
+    const v = (b.parentElement.querySelector(".dc-ocsel") || {}).value;
+    if (!v) return;
+    conselhoAct("set_outcome", { decision_id: d.decision_id, outcome: v })
+      .then(r => premAfter(d.decision_id, r, "resultado registrado")).catch(e => premAfter(d.decision_id, { status: 599, body: { error: e.message } }, ""));
+  }));
 }
 // ---- #426 board roles: membro reads/asks/proposes, secretaria records, administrador manages
 // people. The act API enforces it; this only hides what the role can't use and shows who's who.

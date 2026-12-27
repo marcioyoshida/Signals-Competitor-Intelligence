@@ -2934,6 +2934,17 @@ class OncaPrototypeStack(Stack):
             tenant_config_table.grant_read_data(_fn)   # subscriber scope = /api/feed's scope
             _fn.add_to_role_policy(iam.PolicyStatement(actions=["ssm:GetParameter"], resources=[_vapid_arn]))
         site_bucket.grant_read(push_notifier_fn)
+        # #447 assumption watch: the hourly sweep reads each account's decisions through the tenant
+        # index and writes only DECISION# items (baselines + changed grounds), journaling each event
+        push_notifier_fn.add_environment("ONCA_DECISIONS_TABLE", entities_table.table_name)
+        push_notifier_fn.add_environment("ONCA_CURATION_LOG_TABLE", curation_log_table.table_name)
+        push_notifier_fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["dynamodb:Query"],
+            resources=[f"{entities_table.table_arn}/index/decisions_by_tenant"]))
+        push_notifier_fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["dynamodb:UpdateItem"], resources=[entities_table.table_arn],
+            conditions={"ForAllValues:StringLike": {"dynamodb:LeadingKeys": ["DECISION#*"]}}))
+        curation_log_table.grant_write_data(push_notifier_fn)
         _push_integ = _lambda_integ("PushInteg", push_api_fn)
         auth_api.add_routes(path="/api/me/push", methods=[apigwv2.HttpMethod.GET],
                             integration=_push_integ, authorizer=jwt_authorizer)

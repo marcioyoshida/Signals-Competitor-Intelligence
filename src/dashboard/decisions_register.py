@@ -23,6 +23,7 @@ import unicodedata
 from typing import Any, Iterable
 
 from src.synth.decision_log import review_date
+from src.synth import grounds as _grounds
 
 BOARD_NAMES = {"cso": "Estratégia", "risk": "Risco", "cco": "Compliance", "cpo": "Produto",
                "cro": "Regulatório", "board": "Conselho"}
@@ -40,7 +41,7 @@ EXPORT_FIELDS = ("decision_id", "created_at", "board_name", "question", "person_
                  "verdict_label", "rationale", "recorded_by", "recorded_role", "owner",
                  "board_adopted", "board_at",
                  "outcome_label", "outcome_note", "outcome_at", "review_at", "status_label",
-                 "evidence_ref", "sources")
+                 "evidence_ref", "premises", "sources")
 #: What a person wrote in a decision; the rest of the record comes from the agents or the system.
 PERSON_FIELDS = ("question", "verdict", "rationale", "board_adopted", "outcome", "outcome_note")
 MAX_EXPORT = 500
@@ -127,6 +128,11 @@ def row(d: dict[str, Any], *, tenant: str, viewer: str | None, today: str) -> di
         "sources": _sources(d),
         "run_id": run_id_of(d),
         "by": {**{f: "person" for f in PERSON_FIELDS}, "decided_text": by},
+        # #447: the premises (with who wrote each) and the grounds that changed since
+        **_grounds.public(d),
+        # what may leave Onça: the premises a PERSON wrote, never one an agent proposed
+        "premises": [{"text": a["text"], "watch": a.get("label") or a.get("watch")}
+                     for a in _grounds.public(d)["assumptions"] if a.get("by") != "agent"],
     }
 
 
@@ -160,6 +166,7 @@ def export_record(r: dict[str, Any]) -> dict[str, Any]:
     out["recorded_by"] = "membro" if r.get("recorded_by") == "você" else r.get("recorded_by")
     out["owner"] = "membro" if r.get("owner") == "você" else r.get("owner")
     out["sources"] = [{k: s.get(k) for k in ("source", "as_of", "url")} for s in r.get("sources") or []]
+    out["premises"] = [{"text": p.get("text"), "watch": p.get("watch")} for p in r.get("premises") or []]
     return out
 
 
@@ -185,7 +192,7 @@ _CSV_HEAD = {"decision_id": "identificador", "created_at": "registrada_em", "boa
              "board_adopted": "adotada_pelo_conselho", "board_at": "adotada_em",
              "outcome_label": "resultado", "outcome_note": "nota_do_resultado",
              "outcome_at": "resultado_em", "review_at": "revisao_em", "status_label": "situacao",
-             "evidence_ref": "referencia_do_item", "sources": "fontes"}
+             "evidence_ref": "referencia_do_item", "premises": "premissas", "sources": "fontes"}
 
 
 def _csv_cell(v: Any) -> str:
@@ -205,6 +212,9 @@ def to_csv(records: list[dict[str, Any]]) -> str:
             if k == "sources":
                 v = " | ".join(" ".join(x for x in (s.get("source"), s.get("as_of"), s.get("url")) if x)
                                for s in v or [])
+            elif k == "premises":
+                v = " | ".join(f"{p.get('text')} ({p.get('watch')})" if p.get("watch") else str(p.get("text"))
+                               for p in v or [])
             cells.append(_csv_cell(v))
         w.writerow(cells)
     return "\ufeff" + buf.getvalue()        # BOM: Excel opens accents correctly
@@ -255,6 +265,11 @@ def pdf_blocks(records: list[dict[str, Any]], *, export_id: str, sha: str, scope
         blocks += [("kv", "Resultado", res),
                    ("kv", "Revisão", f"{_d(rec.get('review_at'))} ({rec.get('status_label')})"),
                    ("kv", "Referência do item", rec.get("evidence_ref"))]
+        prem = rec.get("premises") or []
+        if prem:
+            blocks.append(("kv", "Premissas", str(len(prem))))
+            blocks += [("p", "- " + str(p.get("text")) + (f" (acompanha: {p['watch']})" if p.get("watch") else ""))
+                       for p in prem]
         srcs = rec.get("sources") or []
         if srcs:
             blocks.append(("kv", "Fontes", str(len(srcs))))
@@ -277,7 +292,9 @@ def to_pdf(records: list[dict[str, Any]], *, export_id: str, sha: str, scope: st
 
 _ACTIONS = {"record_decision": "registrada", "set_outcome": "resultado", "set_board_adoption": "adoção pelo conselho",
             "rollback": "valor restaurado", "export": "exportada",
-            "hand_over": "passagem de responsável", "move": "movida para a conta da empresa"}
+            "hand_over": "passagem de responsável", "move": "movida para a conta da empresa",
+            "set_assumptions": "premissas definidas", "grounds_changed": "fundamentos mudaram",
+            "review_grounds": "mudança de fundamentos revista"}
 
 
 def history_rows(entries: Iterable[dict[str, Any]], *, tenant: str, viewer: str | None) -> list[dict[str, Any]]:

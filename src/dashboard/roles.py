@@ -36,7 +36,8 @@ MEMBRO, SECRETARIA, ADMIN = "membro", "secretaria", "administrador"
 ROLES = (MEMBRO, SECRETARIA, ADMIN)
 LABELS = {MEMBRO: "membro", SECRETARIA: "secretaria", ADMIN: "administrador"}
 #: What a role may do beyond reading, asking and proposing.
-RECORD = frozenset({"record_decision", "decide_board_brief", "set_outcome", "set_board_adoption"})
+RECORD = frozenset({"record_decision", "decide_board_brief", "set_outcome", "set_board_adoption",
+                    "set_assumptions", "review_grounds"})   # #447 premises and their review
 MANAGE = frozenset({"set_member_role", "hand_over_seat"})
 GUARDED = RECORD | MANAGE
 _MAY = {MEMBRO: frozenset(), SECRETARIA: RECORD, ADMIN: RECORD | MANAGE}

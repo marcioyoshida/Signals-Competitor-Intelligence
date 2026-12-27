@@ -545,6 +545,63 @@ def move_decisions(frm: str, to: str, *, actor: str, modules: list[str],
     return out
 
 
+def _asm_cond(expect_v: int) -> tuple[str, dict[str, Any]]:
+    """Premises change only on an open decision, and only from the version the caller read."""
+    cond = "attribute_exists(pk) AND outcome = :p AND "
+    cond += "(attribute_not_exists(asm_v) OR asm_v = :v)" if not expect_v else "asm_v = :v"
+    return cond, {":p": "pendente", ":v": int(expect_v or 0)}
+
+
+def set_assumptions(decision_id: str, assumptions: list[dict[str, Any]], *, actor: str,
+                    role: str | None = None, expect_v: int = 0, table: Any | None = None) -> int:
+    """#447: replace an open decision's premises (already validated and baselined by
+    ``grounds.clean``). Returns the new version; a concurrent change or a closed decision raises
+    the store's conditional-check error instead of overwriting."""
+    t = _table(table)
+    cond, vals = _asm_cond(expect_v)
+    nv = int(expect_v or 0) + 1
+    vals.update({":a": assumptions, ":n": nv, ":t": _er._now_iso()})
+    t.update_item(Key={"pk": f"DECISION#{decision_id}"},
+                  UpdateExpression="SET assumptions = :a, asm_v = :n, asm_at = :t",
+                  ConditionExpression=cond, ExpressionAttributeValues=vals)
+    _er._log(f"DECISION#{decision_id}", "set_assumptions", "curated",
+             {"actor": actor, "role": role, "n": len(assumptions),
+              "watch": [(a.get("watch") or {}).get("kind") for a in assumptions]})
+    return nv
+
+
+def save_grounds(decision_id: str, assumptions: list[dict[str, Any]], events: list[dict[str, Any]], *,
+                 expect_v: int, table: Any | None = None) -> bool:
+    """#447 sweep: store the moved baselines and the decision's full event list (newest kept).
+    False when the decision changed or closed meanwhile; the next sweep tries again."""
+    t = _table(table)
+    cond, vals = _asm_cond(expect_v)
+    vals.update({":a": assumptions, ":g": events, ":n": int(expect_v or 0) + 1, ":t": _er._now_iso()})
+    try:
+        t.update_item(Key={"pk": f"DECISION#{decision_id}"},
+                      UpdateExpression="SET assumptions = :a, grounds = :g, asm_v = :n, grounds_at = :t",
+                      ConditionExpression=cond, ExpressionAttributeValues=vals)
+    except Exception as exc:  # noqa: BLE001 - a lost race or a closed decision
+        if "ConditionalCheckFailed" in type(exc).__name__ or "ConditionalCheckFailed" in str(exc):
+            return False
+        raise
+    return True
+
+
+def review_grounds(decision_id: str, *, actor: str, role: str | None = None,
+                   table: Any | None = None) -> str:
+    """#447: a person with a recording role saw the changed grounds. The decision stays as it was."""
+    t = _table(table)
+    now = _er._now_iso()
+    t.update_item(Key={"pk": f"DECISION#{decision_id}"},
+                  UpdateExpression="SET grounds_reviewed_at = :t, grounds_reviewed_by = :a, "
+                                   "grounds_reviewed_role = :r",
+                  ConditionExpression="attribute_exists(pk) AND attribute_exists(grounds)",
+                  ExpressionAttributeValues={":t": now, ":a": actor, ":r": role})
+    _er._log(f"DECISION#{decision_id}", "review_grounds", "curated", {"actor": actor, "role": role})
+    return now
+
+
 def set_owner_seat(decision_id: str, sub: str, *, expect: str | None,
                    table: Any | None = None) -> None:
     """#426 seat handover: the decision's responsible member becomes ``sub``. ``expect`` is the

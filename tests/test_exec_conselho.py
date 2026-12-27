@@ -14,7 +14,8 @@ def test_view_tab_and_hash_route():
 def test_view_uses_only_the_board_intents_and_set_decision_followups():
     intents = set(re.findall(r'conselhoAct\("([a-z_]+)"', HTML))
     assert intents == {"board_run_status", "board_brief", "decide_board_brief",
-                       "set_board_adoption", "set_outcome", "team_status"}   # #426 role read
+                       "set_board_adoption", "set_outcome", "team_status",   # #426 role read
+                       "assumption_options", "set_assumptions", "review_grounds"}   # #447
 
 
 def test_board_pack_markdown_is_escaped_before_markup():
