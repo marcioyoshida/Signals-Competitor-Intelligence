@@ -14,16 +14,16 @@ The owner asked whether the C-suite task list was complete. Each role's tasks we
 
 ### 1. Tasks this repo leads (8)
 
-| Sheet row | Role | Task | AI handoff | Agents | Today | After the build | What to build |
-|---|---|---|---|---|---|---|---|
-| 9 | CEO | Business performance reviews and operating cadence (P&L) | Medium | Assist | Partial | Partial | ERP and BI exports into the Onça corpus |
-| 20 | CFO | Enterprise risk, hedging and insurance | Medium | Assist | Partial | Partial | Exposure ingestion plus market-rate feeds |
-| 22 | CFO | Business-unit partnering and capital-investment reviews | Medium | Assist | Partial | Partial | Capex tracker linked to Onça peer data |
-| 61 | Chief Strategy Officer | Annual strategic planning process, strategy communication and team | Medium | Assist | Partial | Partial | Plan template combining Onça signals and BU inputs |
-| 62 | Chief Strategy Officer | Partnerships, joint ventures, divestitures and corporate venture | Medium | Assist | Partial | Partial | Counterparty profiles from Establishment Monitor |
-| 80 | CHRO | Executive compensation and the compensation committee | Medium | Perform | Partial | Covered | Executive-pay extractor from filings |
-| 108 | Chief Regulatory Officer | Regulatory strategy for products and markets | Medium | Assist | Partial | Partial | Pathway map joining Onça and License Intelligence |
-| 118 | Chief Product Officer | Pricing and packaging | Medium | Assist | Partial | Partial | Competitor price monitor in Onça |
+| Sheet row | Role | Task | AI handoff | Agents | Today | After the build | What to build | Issue |
+|---|---|---|---|---|---|---|---|---|
+| 9 | CEO | Business performance reviews and operating cadence (P&L) | Medium | Assist | Partial | Partial | ERP and BI exports into the Onça corpus | [#439](https://github.com/marcioyoshida/Signals-Competitor-Intelligence/issues/439) |
+| 20 | CFO | Enterprise risk, hedging and insurance | Medium | Assist | Partial | Partial | Exposure ingestion plus market-rate feeds | [#440](https://github.com/marcioyoshida/Signals-Competitor-Intelligence/issues/440) |
+| 22 | CFO | Business-unit partnering and capital-investment reviews | Medium | Assist | Partial | Partial | Capex tracker linked to Onça peer data | [#441](https://github.com/marcioyoshida/Signals-Competitor-Intelligence/issues/441) |
+| 61 | Chief Strategy Officer | Annual strategic planning process, strategy communication and team | Medium | Assist | Partial | Partial | Plan template combining Onça signals and BU inputs | [#442](https://github.com/marcioyoshida/Signals-Competitor-Intelligence/issues/442) |
+| 62 | Chief Strategy Officer | Partnerships, joint ventures, divestitures and corporate venture | Medium | Assist | Partial | Partial | Counterparty profiles from Establishment Monitor | [#443](https://github.com/marcioyoshida/Signals-Competitor-Intelligence/issues/443) |
+| 80 | CHRO | Executive compensation and the compensation committee | Medium | Perform | Partial | Covered | Executive-pay extractor from filings | [#444](https://github.com/marcioyoshida/Signals-Competitor-Intelligence/issues/444) |
+| 108 | Chief Regulatory Officer | Regulatory strategy for products and markets | Medium | Assist | Partial | Partial | Pathway map joining Onça and License Intelligence | [#445](https://github.com/marcioyoshida/Signals-Competitor-Intelligence/issues/445) |
+| 118 | Chief Product Officer | Pricing and packaging | Medium | Assist | Partial | Partial | Competitor price monitor in Onça | [#446](https://github.com/marcioyoshida/Signals-Competitor-Intelligence/issues/446) |
 
 What to ingest, per task:
 
@@ -40,19 +40,19 @@ What to ingest, per task:
 
 This repo supplies peer, market and regulatory signals with primary-source links to the lead fork. It builds no surface of its own for these.
 
-| Sheet row | Role | Task | Lead fork |
-|---|---|---|---|
-| 11 | CEO | Risk and compliance oversight (tone at the top) | Weaver |
-| 17 | CFO | Treasury, cash and working capital | New: Open Finance reconciliation |
-| 18 | CFO | Tax planning, provisions and compliance | Signals Legal |
-| 19 | CFO | ESG and sustainability reporting | Weaver |
-| 29 | COO | Procurement and supplier management | Establishment Monitor |
-| 35 | CTO | Innovation, R&D and emerging-technology scouting | CORAX 5W |
-| 71 | General Counsel / CLO | Securities disclosure and filings (10-K, proxy, CVM forms) | Signals Legal |
-| 90 | CMO | Customer and market insight, segmentation and competitive research | Creator Radar |
-| 98 | Chief Compliance Officer | Compliance program design and annual risk assessment | Weaver |
-| 100 | Chief Compliance Officer | Third-party due diligence (anti-bribery, sanctions) | Establishment Monitor |
-| 109 | Chief Regulatory Officer | Regulatory risk register and board reporting | Weaver |
+| Sheet row | Role | Task | Lead fork | Issue |
+|---|---|---|---|---|
+| 11 | CEO | Risk and compliance oversight (tone at the top) | Weaver | [Signals-Compliance-Intelligence#20](https://github.com/marcioyoshida/Signals-Compliance-Intelligence/issues/20) |
+| 17 | CFO | Treasury, cash and working capital | New: Open Finance reconciliation | none (no repo yet) |
+| 18 | CFO | Tax planning, provisions and compliance | Signals Legal | [Signals-Legal-Intelligence#172](https://github.com/marcioyoshida/Signals-Legal-Intelligence/issues/172) |
+| 19 | CFO | ESG and sustainability reporting | Weaver | [Signals-Compliance-Intelligence#21](https://github.com/marcioyoshida/Signals-Compliance-Intelligence/issues/21) |
+| 29 | COO | Procurement and supplier management | Establishment Monitor | [Establishment-Monitor-Intelligence#271](https://github.com/marcioyoshida/Establishment-Monitor-Intelligence/issues/271) |
+| 35 | CTO | Innovation, R&D and emerging-technology scouting | CORAX 5W | [Signals-Press-Intelligence#28](https://github.com/marcioyoshida/Signals-Press-Intelligence/issues/28) |
+| 71 | General Counsel / CLO | Securities disclosure and filings (10-K, proxy, CVM forms) | Signals Legal | [Signals-Legal-Intelligence#174](https://github.com/marcioyoshida/Signals-Legal-Intelligence/issues/174) |
+| 90 | CMO | Customer and market insight, segmentation and competitive research | Creator Radar | [Signals-Creator-Radar#209](https://github.com/marcioyoshida/Signals-Creator-Radar/issues/209) |
+| 98 | Chief Compliance Officer | Compliance program design and annual risk assessment | Weaver | [Signals-Compliance-Intelligence#23](https://github.com/marcioyoshida/Signals-Compliance-Intelligence/issues/23) |
+| 100 | Chief Compliance Officer | Third-party due diligence (anti-bribery, sanctions) | Establishment Monitor | [Establishment-Monitor-Intelligence#272](https://github.com/marcioyoshida/Establishment-Monitor-Intelligence/issues/272) |
+| 109 | Chief Regulatory Officer | Regulatory risk register and board reporting | Weaver | [Signals-Compliance-Intelligence#26](https://github.com/marcioyoshida/Signals-Compliance-Intelligence/issues/26) |
 
 ### Milestones
 
