@@ -2610,6 +2610,16 @@ class OncaPrototypeStack(Stack):
                 actions=["dynamodb:GetItem", "dynamodb:Query"],
                 resources=[self.format_arn(service="dynamodb", resource="table",
                                            resource_name=_board_ctx["runs_table"])]))
+            # #437 meeting pack: once a day, after the feed is published (~10:00 UTC), start the
+            # board brief of every company meeting 3 days out. Same gate and idempotency as a brief
+            # started by hand; the fixed input is the only event the handler treats as the job.
+            events.Rule(
+                self,
+                "OncaMeetingPackDaily",
+                schedule=events.Schedule.cron(minute="30", hour="11"),
+            ).add_target(targets.LambdaFunction(
+                act_fn, retry_attempts=0,
+                event=events.RuleTargetInput.from_object({"meeting_packs": "scheduled"})))
 
         # Agentic API key admin (self-service): a tenant's own logged-in user manages
         # ONLY its own tenant's keys — gated by the SAME Cognito-JWT authorizer as

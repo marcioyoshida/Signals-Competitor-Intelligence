@@ -653,6 +653,13 @@
   .hoje-hd .sub { margin-left:auto; }
   .hoje-rec { display:block; width:100%; text-align:left; background:none; border:0; border-top:1px solid var(--border);
     padding:var(--s3); color:var(--ink); font:inherit; cursor:pointer; min-height:44px; }
+  /* #437 meeting-timed pack (Conselho) */
+  .mt-row { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s2); padding:var(--s2) var(--s3); border-top:1px solid var(--border); }
+  .mt-row .mt-d { font-weight:700; min-width:7.5em; }
+  .mt-row .spacer { flex:1; }
+  .mt-x { background:none; border:0; color:var(--muted); cursor:pointer; min-width:44px; min-height:44px; font:inherit; }
+  .mt-add { display:flex; flex-wrap:wrap; gap:var(--s2); align-items:center; padding:var(--s3); border-top:1px solid var(--border); }
+  .mt-add input { min-height:44px; padding:0 var(--s2); border:1px solid var(--border-2); border-radius:var(--r-sm); background:var(--surface); color:var(--ink); font:inherit; }
   /* #437 "Desde a sua última visita": three groups inside the first Hoje section */
   .cu-h { font-size:var(--fs-meta, 12px); text-transform:uppercase; letter-spacing:.04em; color:var(--muted);
     margin:0; padding:var(--s2) var(--s3) var(--s1); border-top:1px solid var(--border); }
@@ -4515,7 +4522,9 @@ function renderConselho(el) {
       <b>${U.esc(r.subject || r.target || "")}</b> · ${U.esc(clipW(r.task, 120))}
       <span class="hd-note"> · ${U.esc(dShort(String(r.created_at || "").slice(0, 10)))}</span></button>`).join("") + `</div>`
     : U.empty(CONSELHO.runs === null ? "Carregando…" : "Nenhum briefing ainda.", "", "○");
-  let html = hojeSec("cs-novo", "Novo briefing", null, "cinco áreas, opções citadas", form) +
+  if (MEET.data === null && !MEET.busy) meetLoad();
+  let html = meetSection() + (MEET.open ? meetPack() : "") +
+    hojeSec("cs-novo", "Novo briefing", null, "cinco áreas, opções citadas", form) +
     hojeSec("cs-lista", "Briefings", runs.length || null, "mais recentes", list);
   if (CONSELHO.run) html += hojeSec("cs-pack", "Briefing", null, "", conselhoPack(CONSELHO.run));
   el.innerHTML = `<div class="hoje cs">${html}</div>`;
@@ -4523,6 +4532,92 @@ function renderConselho(el) {
   if (f) f.addEventListener("submit", (e) => { e.preventDefault(); conselhoStart(); });
   el.querySelectorAll(".cs-run").forEach(b => b.addEventListener("click", () => conselhoOpen(b.getAttribute("data-run"))));
   conselhoWireGate(el);
+  meetWire(el);
+}
+// ---- #437 meeting-timed pack: the secretaria enters the board's meeting dates; 3 days before
+// each one Onça starts the board brief for the period since the previous meeting (paid path,
+// same gate as a brief started here). Opening a meeting adds what needs no model: the decisions
+// to revisit and the period's moves, from the feed.
+const MEET = { data: null, busy: false, err: "", open: null, pack: null };
+const MEET_REASON = { paying: "", client_model: "", owner_flag: "", no_focal: "a instituição da organização ainda não foi definida",
+  not_paying: "exige um plano ativo ou o modelo próprio conectado",
+  tenant_not_provisioned: "conta ainda não provisionada", tenant_lookup_failed: "não foi possível verificar a conta; nova tentativa amanhã" };
+function meetLoad(date) {
+  MEET.busy = true;
+  return conselhoAct("meeting_status", date ? { date } : {}).then(r => {
+    MEET.busy = false;
+    if (r.status >= 400) { MEET.err = r.body.error || ""; MEET.data = MEET.data || { upcoming: [], past: [] }; }
+    else { MEET.data = r.body; MEET.err = ""; if (date) MEET.pack = r.body.meeting || null; }
+    if (VIEW === "conselho") render();
+  }).catch(() => { MEET.busy = false; MEET.data = MEET.data || { upcoming: [], past: [] }; MEET.err = "sem conexão"; if (VIEW === "conselho") render(); });
+}
+function meetPackLabel(m) {
+  const p = m.pack;
+  if (p && p.run_id) return "pauta gerada · abrir";
+  const why = p && MEET_REASON[String(p.reason || "").split(":")[0]];   // "not_paying:<state>"
+  if (p && p.status === "refused") return "pauta não gerada" + (why ? ": " + why : "");
+  return "pauta a partir de " + dShort(m.pack_from);
+}
+function meetSection() {
+  const d = MEET.data, may = teamMayRecord();
+  const rows = (ms, past) => (ms || []).map(m => `<div class="mt-row">
+      <span class="mt-d">${U.esc(U.fmtDate ? U.fmtDate(m.date) : m.date)}</span>
+      <button class="cs-btn" data-mt="${U.esc(m.date)}">${U.esc(past ? (m.pack && m.pack.run_id ? "ver pauta" : "ver período") : meetPackLabel(m))}</button>
+      <span class="spacer"></span>
+      ${may && !past ? `<button class="mt-x" data-mtx="${U.esc(m.date)}" aria-label="remover a reunião de ${U.esc(m.date)}" title="remover">×</button>` : ""}</div>`).join("");
+  const body = d === null ? U.empty("Carregando…", "", "○")
+    : (d.upcoming || []).length || (d.past || []).length
+      ? rows(d.upcoming, false) + ((d.past || []).length ? `<h3 class="cu-h">Anteriores</h3>` + rows(d.past, true) : "")
+      : U.empty("Nenhuma reunião marcada.", may ? "Informe as datas e a pauta chega 3 dias antes de cada uma." : "Quem marca as reuniões é a secretaria ou um administrador.", "○");
+  const add = may && d !== null ? `<form class="mt-add" id="mtForm"><label class="hd-note" for="mtDate">Nova reunião</label>
+      <input type="date" id="mtDate" required><button type="submit" class="cs-btn" ${MEET.busy ? "disabled" : ""}>Adicionar</button>
+      <span class="cs-msg" role="status">${U.esc(MEET.err)}</span></form>` : (MEET.err ? `<p class="hd-note" style="padding:0 var(--s3) var(--s3)">${U.esc(MEET.err)}</p>` : "");
+  return hojeSec("cs-reunioes", "Reuniões do conselho", (d && (d.upcoming || []).length) || null,
+    "a pauta chega 3 dias antes", body + add);
+}
+function meetPack() {
+  const m = MEET.pack;
+  if (!m || m.date !== MEET.open) return hojeSec("cs-pauta", "Pauta da reunião", null, "", U.empty("Carregando…", "", "○"));
+  const byId = new Map();
+  (DATA.feed || []).forEach(c => { const o = byId.get(c.id);
+    if (!o || String(c.run_at || c.date || "") > String(o.run_at || o.date || "")) byId.set(c.id, c); });
+  const cards = (m.cards || []).map(x => byId.get(x.id)).filter(Boolean).map(cardRow);
+  const decs = (m.decisions || []).map(d => `<button class="hoje-rec cu-dec" data-cud="${U.esc(d.decision_id)}">
+      <span class="dc-t">${U.esc(clipW(d.question || d.decision_id, 120))}</span>
+      <span class="dc-gr-b">${d.grounds_moved ? (d.grounds_moved === 1 ? "fundamento mudou" : `${d.grounds_moved} fundamentos mudaram`) : ""}${d.grounds_moved && d.review_due ? " · " : ""}${d.review_due ? "revisão vence até a reunião" : ""}</span>
+      ${d.last && d.last.what ? `<span class="hd-note">${U.esc(clipW(d.last.what, 140))}</span>` : ""}</button>`).join("");
+  const p = m.pack || {};
+  const brief = p.run_id ? `<div class="mt-row"><span>Briefing das cinco áreas para esta reunião.</span><span class="spacer"></span><button class="cs-btn" data-run-open="${U.esc(p.run_id)}">Abrir o briefing</button></div>`
+    : `<p class="hd-note" style="padding:var(--s2) var(--s3)">${U.esc(p.status === "refused" ? meetPackLabel(m) : `O briefing das cinco áreas começa em ${dShort(m.pack_from)}.`)}</p>`;
+  const body = brief +
+    `<h3 class="cu-h">Decisões a rever · ${m.n_decisions || 0} de ${m.open_decisions || 0} em aberto</h3>` +
+    (decs || U.empty("Nenhuma decisão em aberto pede revisão neste período.", "", "✓")) +
+    `<h3 class="cu-h">O que os concorrentes e o setor fizeram · ${cards.length < (m.n_cards || 0) ? `${cards.length} de ${m.n_cards}` : cards.length}</h3>` +
+    (cards.length ? `<div class="panel__bd--flush">${rowsCard(cards)}</div>` : U.empty("Nada no período.", "", "○"));
+  return hojeSec("cs-pauta", "Pauta da reunião de " + dShort(m.date), null, "desde " + dShort(m.since), body);
+}
+function meetSave(dates) {
+  MEET.busy = true; MEET.err = ""; render();
+  conselhoAct("set_meetings", { dates }, newKey()).then(r => {
+    MEET.busy = false;
+    if (r.status >= 400) MEET.err = r.body.error || "não foi possível salvar";
+    else MEET.data = r.body;
+    if (VIEW === "conselho") render();
+  }).catch(() => { MEET.busy = false; MEET.err = "sem conexão"; render(); });
+}
+function meetWire(el) {
+  const up = () => ((MEET.data || {}).upcoming || []).map(m => m.date);
+  const f = document.getElementById("mtForm");
+  if (f) f.addEventListener("submit", (e) => { e.preventDefault();
+    const v = (document.getElementById("mtDate") || {}).value; if (v) meetSave(Array.from(new Set(up().concat([v])))); });
+  el.querySelectorAll("[data-mtx]").forEach(b => b.addEventListener("click", () => {
+    const d = b.getAttribute("data-mtx"); meetSave(up().filter(x => x !== d)); }));
+  el.querySelectorAll("[data-mt]").forEach(b => b.addEventListener("click", () => {
+    MEET.open = b.getAttribute("data-mt"); MEET.pack = null; render(); meetLoad(MEET.open); }));
+  el.querySelectorAll("[data-run-open]").forEach(b => b.addEventListener("click", () => conselhoOpen(b.getAttribute("data-run-open"))));
+  el.querySelectorAll("#cs-pauta [data-cud]").forEach(b => b.addEventListener("click", () => {
+    writeHash({ view: "decisoes" }); window.scrollTo(0, 0); decOpen(b.getAttribute("data-cud")); }));
+  bindRows(el.querySelector("#cs-pauta") || document.createElement("div"));
 }
 function conselhoPack(st) {
   const run = st.run || {}, dec = st.decision;

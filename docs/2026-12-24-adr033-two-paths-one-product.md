@@ -278,3 +278,23 @@ already ingested, with no new Google News searches.
 - A visit is calls less than 30 minutes apart, so a reload keeps its baseline. The first visit
   shows the last 24 hours. Offline, or before the server answers, the section falls back to this
   device's own baseline. Agents can't call it (it is not an MCP tool) and it isn't journaled.
+
+### How the meeting pack is built (#437, 2026-12-27)
+
+- **Dates.** In Conselho, a secretaria or administrador enters the board's meeting dates (any
+  member once roles are off). There can be up to 8 future dates, up to 400 days ahead. Past dates
+  are kept, the last 12, so each pack knows where the previous meeting left off. The dates live
+  on the tenant row and are journaled. Company accounts only: an individual has no board brief.
+- **The brief.** A daily job runs at 11:30 UTC, after the feed is published. Three days before a
+  meeting it starts the account's board brief (ADR 031) on its own institution, for the period
+  since the previous meeting (30 days when there was none). It uses the same start and spend gate
+  as a brief started by hand, and one idempotency key per meeting, so a meeting never gets two
+  runs. A refused gate (no plan, no own model, no institution set) is noted on the meeting and
+  tried again the next day of the window.
+- **The rest of the pack** is read when a member opens the meeting, from the feed and the
+  account's decisions, with no model call:
+  - the open decisions whose grounds moved in the period (#447), or whose review falls due by
+    the meeting day;
+  - the period's moves, watched companies first, then alerts by threat, one row per event.
+- Agents can't set the dates (they would start paid runs). The job is reached only by the fixed
+  scheduled event: no Function URL or HTTP API request can produce it.

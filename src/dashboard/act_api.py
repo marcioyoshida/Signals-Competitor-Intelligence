@@ -1214,6 +1214,96 @@ def _act_catch_up(args: dict[str, Any], actor: str) -> tuple[str, int, dict[str,
     return "noop", 200, out
 
 
+# ---- #437 meeting-timed pack: meeting dates per company account, a brief before each ---------
+def _meeting_row(tenant: str) -> dict[str, Any]:
+    from src.dashboard import tenant_config
+
+    return tenant_config._table(None).get_item(Key={"tenant_id": tenant}).get("Item") or {}
+
+
+def _act_meeting_status(args: dict[str, Any], actor: str) -> tuple[str, int, dict[str, Any]]:
+    """apply (read): the account's meeting dates and each one's pack; with ``date``, also the part
+    of that meeting's pack read from the feed and the decisions (no model call)."""
+    import datetime as _dt
+
+    from src.dashboard import meetings, tenant_config
+    from src.synth import decision_log
+
+    tenant = str(args.get("tenant") or "").strip()
+    if not tenant or tenant_config.is_individual_id(tenant):
+        return "blocked", 403, {"reason": "individual-plan", "error": "as reuniões são das contas de organização"}
+    try:
+        row = _meeting_row(tenant)
+    except Exception as exc:  # noqa: BLE001
+        print(f"Warning: meeting status unavailable: {type(exc).__name__}")
+        return "blocked", 503, {"error": "não foi possível ler as reuniões agora"}
+    today = _dt.datetime.now(_dt.timezone.utc).date()
+    out = meetings.status(row, today)
+    date = str(args.get("date") or "").strip()[:10]
+    if date:
+        known = {m["date"]: m for m in out["upcoming"] + out["past"]}
+        if date not in known:
+            return "blocked", 404, {"error": "reunião não encontrada"}
+        try:
+            feed = _account_feed(tenant)
+            decs = decision_log.list_tenant_decisions(tenant, table=entity_registry._table())
+        except Exception as exc:  # noqa: BLE001
+            print(f"Warning: meeting pack inputs unavailable: {type(exc).__name__}")
+            return "blocked", 503, {"error": "não foi possível montar a pauta agora"}
+        out["meeting"] = {**known[date], **meetings.digest(
+            feed, since=known[date]["since"], date=date,
+            watched=[str(e) for e in row.get("watchlist") or []], decisions=decs)}
+    return "noop", 200, out
+
+
+def _act_set_meetings(args: dict[str, Any], actor: str) -> tuple[str, int, dict[str, Any]]:
+    """apply (secretaria/administrador once roles are on): replace the upcoming meeting dates
+    (``dates: ["YYYY-MM-DD", ...]``). Past meetings stay as history."""
+    import datetime as _dt
+
+    from src.dashboard import meetings, tenant_config
+
+    tenant = str(args.get("tenant") or args.get("tenant_id") or "").strip()
+    if not tenant or tenant_config.is_individual_id(tenant):
+        return "blocked", 403, {"reason": "individual-plan", "error": "as reuniões são das contas de organização"}
+    today = _dt.datetime.now(_dt.timezone.utc).date()
+    row = _meeting_row(tenant)
+    if not row:
+        return "blocked", 404, {"error": "conta não encontrada"}
+    try:
+        ms = meetings.clean(args.get("dates"), previous=row.get("meetings") or [], today=today)
+    except meetings.Invalid as exc:
+        return "blocked", 400, {"error": str(exc)}
+    tenant_config.set_meetings(tenant, ms)
+    return "applied", 200, meetings.status({**row, "meetings": ms}, today)
+
+
+def run_meeting_job() -> dict[str, Any]:
+    """The daily pass (EventBridge, fixed event ``meetings.JOB_EVENT``). Never raises."""
+    import datetime as _dt
+
+    from src.dashboard import meetings, tenant_config
+
+    now = _dt.datetime.now(_dt.timezone.utc)
+
+    def start(tenant: str, date: str, since: str) -> tuple[int, dict[str, Any]]:
+        _o, code, body = _act_board_brief({"tenant_id": tenant, "task": meetings.task_for(date, since),
+                                           "_idem": meetings.key_for(date)}, meetings.ACTOR)
+        return code, body
+
+    try:
+        res = meetings.run_job(
+            tenants=tenant_config.list_tenant_items(), start=start,
+            save=lambda t, p: tenant_config.set_meeting_packs(t, p),
+            journal=lambda t, d: _journal(f"MEETINGS#{t}", "meeting_pack", meetings.ACTOR, d),
+            today=now.date(), now=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    except Exception as exc:  # noqa: BLE001
+        print(f"Warning: meeting job failed: {type(exc).__name__}")
+        return {"status": "failed"}
+    print(f"meeting packs: {res}")
+    return {"status": "ok", **res}
+
+
 # ---- #328 board brief (ADR 031): start a run, read its status --------------------------------
 _BOARD_REFUSALS = {
     "tenant_not_provisioned": "o briefing de conselho pertence a uma conta de organização",
@@ -1400,17 +1490,17 @@ def _plain(v: Any) -> Any:
 _SECRET_ARGS = ("api_key",)
 # #347: intents that carry a secret are never offered as MCP tools: a key typed into an agent
 # conversation is a key in a transcript.
-_NO_MCP = frozenset({"connect_model", "catch_up"})   # #437: a person's own visit, not an agent's
+_NO_MCP = frozenset({"connect_model", "catch_up", "set_meetings"})   # #437: a person's visit; dates that start paid runs
 _MODEL_INTENTS = frozenset({"model_status", "connect_model", "test_model", "disconnect_model"})
 
 
 # report_feedback: the client's free text must not be copied into the curation journal.
-_NO_JOURNAL = frozenset({"record_engagement", "list_product_radar", "report_feedback", "list_feedback",
+_NO_JOURNAL = frozenset({"meeting_status", "record_engagement", "list_product_radar", "report_feedback", "list_feedback",
                          "board_run_status",
                          "team_status", "assumption_options", "catch_up"})   # #426: a read on every visit; role changes journal themselves
 
 # results that must not be kept as an idempotency replay (#249: an invite code is shown once)
-_NO_REPLAY = frozenset({"issue_invite", "board_run_status", "team_status", "assumption_options", "catch_up"})  # a status must be read fresh
+_NO_REPLAY = frozenset({"meeting_status", "issue_invite", "board_run_status", "team_status", "assumption_options", "catch_up"})  # a status must be read fresh
 
 # DEC-6: decision-management intents operate ON a decision — they must NOT be linked back as
 # "actions authorized BY" that decision (would self-reference).
@@ -1482,7 +1572,10 @@ _CATALOG: dict[str, tuple[str, Callable[..., tuple[str, int, dict[str, Any]]], s
     "set_assumptions": (APPLY, _act_set_assumptions, "decision_id"),
     "review_grounds": (APPLY, _act_review_grounds, "decision_id"),
     "catch_up": (APPLY, _act_catch_up, None),                     # #437
+    "meeting_status": (APPLY, _act_meeting_status, None),         # #437 meeting pack
+    "set_meetings": (APPLY, _act_set_meetings, None),
 }
+_MEETING_INTENTS = frozenset({"meeting_status", "set_meetings"})
 _PREMISE_INTENTS = frozenset({"assumption_options", "set_assumptions", "review_grounds"})
 _TEAM_INTENTS = frozenset({"team_status", "set_member_role", "hand_over_seat"})
 _BOARD_INTENTS = frozenset({"board_brief", "board_run_status", "decide_board_brief"})
@@ -1492,7 +1585,7 @@ _BOARD_INTENTS = frozenset({"board_brief", "board_run_status", "decide_board_bri
 _SELF_SERVICE = frozenset({"record_decision", "set_outcome", "set_board_adoption",
                            "append_reference", "record_engagement", "report_feedback",
                            "delete_account", "join_company", "set_watchlist", *_MODEL_INTENTS, *_BOARD_INTENTS,
-                           *_TEAM_INTENTS, *_PREMISE_INTENTS, "catch_up"})
+                           *_TEAM_INTENTS, *_PREMISE_INTENTS, "catch_up", *_MEETING_INTENTS})
 # #251: intents that only ever act on the verified caller — no origin-secret operator, no MCP.
 _SELF_ONLY = frozenset({"delete_account", "join_company"})
 # of those, the ones that act on an EXISTING decision — tenant-checked before they run
@@ -1514,6 +1607,12 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     # #161: /api/me/act reaches this handler through the Cognito HTTP API, whose JWT authorizer
     # has already verified the token (claims in requestContext.authorizer.jwt) — that identity
     # IS the gate there. Every other caller must be CloudFront's origin-secret operator path.
+    # #437: the daily meeting-pack pass. Only a direct (IAM) invoke can send this exact event; a
+    # Function URL or HTTP API request always carries requestContext and a body.
+    from src.dashboard.meetings import JOB_EVENT
+
+    if isinstance(event, dict) and event == JOB_EVENT:
+        return run_meeting_job()
     identity = auth.identity_from_event(event)
     if identity is None and not origin_secret_ok(event):
         return _resp(403, {"error": "forbidden"})
@@ -1559,7 +1658,7 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         # the tenant is the VERIFIED claim, never a client-supplied arg; idempotency keys are
         # per-caller so one tenant can never replay (and read) another's stored result
         args["tenant"] = identity.tenant
-        if not elevated and intent in (_MODEL_INTENTS | _BOARD_INTENTS):
+        if not elevated and intent in (_MODEL_INTENTS | _BOARD_INTENTS | _MEETING_INTENTS):
             from src.dashboard.tenant_config import is_individual_id
 
             if is_individual_id(identity.tenant):   # #419: neither is in the individual plan

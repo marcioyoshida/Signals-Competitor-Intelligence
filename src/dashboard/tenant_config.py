@@ -451,7 +451,8 @@ _PREF_FIELDS = ("watchlist", "score_weights", "alert_prefs", "prefs_updated_at",
                 "tdr_baseline_hours",   # #424: recorded once with the client; a re-put must keep it
                 # #426: board roles, once on, stay on; a re-put that dropped the flag would let
                 # every member record decisions again.
-                "roles_on")
+                "roles_on",
+                "meetings", "meeting_packs")   # #437: the board's meeting dates and their packs
 # #379: the operator-onboarding stamp {cohort, expires_on, by, at, request_id}. A re-put that
 # dropped it would turn a comp tenant into one the reports count as a customer, and one that
 # `onboard` expire/remove refuses to touch.
@@ -537,6 +538,22 @@ def set_model_admins(tenant_id: str, emails: list[str], *, table: Any | None = N
             raise KeyError(tenant_id) from None
         raise
     return clean
+
+
+def set_meetings(tenant_id: str, meetings: list[str], *, table: Any | None = None) -> None:
+    """#437: the board's meeting dates (YYYY-MM-DD, already validated by ``meetings.clean``)."""
+    _refuse_individual(tenant_id)
+    _table(table).update_item(
+        Key={"tenant_id": str(tenant_id)}, UpdateExpression="SET meetings = :m",
+        ConditionExpression="attribute_exists(tenant_id)", ExpressionAttributeValues={":m": list(meetings)})
+
+
+def set_meeting_packs(tenant_id: str, packs: dict[str, Any], *, table: Any | None = None) -> None:
+    """#437: what the scheduled job did for each meeting ({date: {run_id, status, reason, at}})."""
+    _refuse_individual(tenant_id)
+    _table(table).update_item(
+        Key={"tenant_id": str(tenant_id)}, UpdateExpression="SET meeting_packs = :p",
+        ConditionExpression="attribute_exists(tenant_id)", ExpressionAttributeValues={":p": dict(packs)})
 
 
 def set_roles_on(tenant_id: str, *, table: Any | None = None) -> None:
