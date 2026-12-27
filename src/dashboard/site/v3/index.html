@@ -563,16 +563,16 @@
     .selwrap .hd-note { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   }
   @media (max-width: 430px) { .brand .ctx { display:none; } #viewTabs a { padding:0 12px; } }
-  @media (max-width: 400px) { #viewTabs a { padding:0 8px; } }  /* 4 view tabs (#425) */
   .dc-f { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:var(--s2); padding:0 var(--s3) var(--s3); }
   .dc-f label { display:flex; flex-direction:column; gap:4px; }
   .dc-f select, .dc-f input { font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--border);
     border-radius:var(--r-sm); padding:8px 10px; min-height:44px; }
   .dc-f .dc-q { grid-column:1 / -1; }
   .dc-acts { padding:0 var(--s3) var(--s3); }
-  .dc-row { display:grid; grid-template-columns:auto 1fr auto; gap:var(--s1) var(--s2); align-items:baseline; text-align:left; width:100%; }
-  .dc-row[aria-current="true"] { background:var(--surface-2, rgba(127,127,127,.08)); }
+  .hoje-rec.dc-row { display:grid; grid-template-columns:auto 1fr auto; gap:var(--s1) var(--s2); align-items:baseline; text-align:left; width:100%; }
+  .hoje-rec.dc-row[aria-current="true"] { background:var(--surface-2, rgba(127,127,127,.08)); }
   .dc-row .dc-t { overflow-wrap:anywhere; }
+  @media (max-width: 560px) { .hoje-rec.dc-row { grid-template-columns:1fr auto; } .dc-row > .hd-note { grid-column:1 / -1; } }
   .dc-st { font-size:var(--fs-meta); font-weight:700; color:var(--muted); white-space:nowrap; }
   .dc-st--vencida { color:var(--t-high); } .dc-st--concluida { color:var(--ok); }
   .dc-kv { display:grid; grid-template-columns:minmax(8em, 13em) 1fr; gap:6px var(--s2); padding:0 var(--s3) var(--s3); margin:0; }
@@ -804,6 +804,10 @@
     #viewTabs a { min-height:44px; padding:0 15px; border:0; border-radius:11px; font-size:14px; font-weight:700;
       color:var(--ink-2); display:inline-flex; align-items:center; }
     #viewTabs a[aria-current="page"] { background:var(--primary); color:var(--on-primary); border:0; }
+    /* #425: four view tabs must leave the brand whole on a 360–400px phone; this has to come after
+       the 15px rule above, or it loses (an earlier media rule of equal weight did). */
+    @media (max-width: 400px) { #viewTabs a { padding:0 9px; } }
+    @media (max-width: 370px) { #viewTabs a { padding:0 7px; font-size:13px; } }
     #authBox { grid-area:acct; order:0; }
     #authBox .btn { min-height:44px; font-size:var(--fs-sm); padding:0 var(--s4); border-radius:10px; }
     body.is-authed #authBox { display:none; }
@@ -4851,7 +4855,7 @@ function dcKv(rows) {
 }
 function dcSources(src) {
   if (!src || !src.length) return `<p class="hd-note" style="padding:0 var(--s3)">Sem fontes registradas.</p>`;
-  return `<ul class="dc-src">` + src.map(s => `<li>${U.esc(s.source || "fonte")}${s.as_of ? " · " + U.esc(s.as_of) : ""}` +
+  return `<ul class="dc-src">` + src.map(s => `<li>${U.esc(s.source || "fonte")}${s.as_of ? " · " + U.esc(U.fmtDate(s.as_of)) : ""}` +
     (s.url ? ` · <a href="${U.esc(s.url)}" target="_blank" rel="noopener">${U.esc(clipW(s.url, 70))}</a>` : "") + `</li>`).join("") + `</ul>`;
 }
 function decDetail(st) {
@@ -4876,10 +4880,10 @@ function decDetail(st) {
     d.evidence_ref ? ["Referência do item", `<code>${U.esc(d.evidence_ref)}</code>`] : null]);
   let agents = "";
   if (dt.by === "agent" && dt.text) agents += `<div class="dc-agent"><p>${U.esc(dt.text)}${dcBy("agent")}</p></div>`;
-  if (st.board_pack) agents += `<div class="cs-doc">${mdToHtml(st.board_pack)}</div>`;
+  if (st.board_pack) agents += `<div class="dc-agent cs-doc"><p>${dcBy("agent")}</p>${mdToHtml(st.board_pack)}</div>`;
   else if (st.board_pack_state === "expirado") agents += `<p class="hd-note" style="padding:0 var(--s3) var(--s3)">O briefing completo expirou (retenção de 90 dias). A decisão, a pergunta e as fontes continuam aqui.</p>`;
   const hist = (st.history || []).length ? `<ol class="dc-hist">` + st.history.map(h => `<li>${U.esc(U.fmtDate(h.at))} · ${U.esc(h.what)}` +
-      (h.field && h.what !== "registrada" ? ` · ${U.esc(h.field)}: ${U.esc(String(h.new))}` : "") +
+      (h.field && h.what !== "registrada" ? " · " + U.esc(h.field === "board_adopted" ? (h.new ? "sim" : "não") : String(h.new == null ? "" : h.new)) : "") +
       (h.format ? ` · ${U.esc(String(h.format).toUpperCase())}` : "") + (h.by ? ` · ${U.esc(h.by)}` : "") + `</li>`).join("") + `</ol>`
     : `<p class="hd-note" style="padding:0 var(--s3) var(--s3)">Sem alterações registradas.</p>`;
   return `<h3 class="cs-h" style="padding:0 var(--s3)">O que as pessoas registraram</h3>${people}` +

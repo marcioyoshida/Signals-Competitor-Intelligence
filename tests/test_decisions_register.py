@@ -274,3 +274,23 @@ def test_view_escapes_every_value_it_shows():
     assert fn.count("U.esc(") >= 20
     for field in ("d.question", "d.person_text", "d.rationale", "d.outcome_note", "dt.text"):
         assert f"U.esc({field})" in fn
+
+
+def test_row_grid_outranks_the_shared_row_style():
+    # .hoje-rec (display:block) is declared later; a bare .dc-row lost to it and the row ran on one line.
+    assert ".hoje-rec.dc-row { display:grid;" in HTML
+    assert not re.search(r"(?m)^\s*\.dc-row \{ display:grid", HTML)
+
+
+def test_history_and_sources_speak_plainly():
+    fn = HTML[HTML.index("function dcSources"):HTML.index("function renderDecisoes")]
+    assert "U.esc(h.field)" not in fn                         # no raw field names such as board_adopted
+    assert "U.fmtDate(s.as_of)" in fn
+    assert '<div class="dc-agent cs-doc">' in fn              # the board pack sits in the agents' box
+
+
+def test_narrow_phone_tab_padding_comes_after_the_base_rule():
+    # Four view tabs clipped the brand to "ON" at 390px: the narrow rule sat before the 15px base rule.
+    base = HTML.index('#viewTabs a { min-height:44px; padding:0 15px;')
+    narrow = HTML.index("@media (max-width: 400px) { #viewTabs a { padding:0 9px; } }")
+    assert narrow > base
