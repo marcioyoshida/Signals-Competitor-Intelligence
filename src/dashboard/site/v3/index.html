@@ -653,6 +653,11 @@
   .hoje-hd .sub { margin-left:auto; }
   .hoje-rec { display:block; width:100%; text-align:left; background:none; border:0; border-top:1px solid var(--border);
     padding:var(--s3); color:var(--ink); font:inherit; cursor:pointer; min-height:44px; }
+  /* #437 "Desde a sua última visita": three groups inside the first Hoje section */
+  .cu-h { font-size:var(--fs-meta, 12px); text-transform:uppercase; letter-spacing:.04em; color:var(--muted);
+    margin:0; padding:var(--s2) var(--s3) var(--s1); border-top:1px solid var(--border); }
+  .cu-what { font-weight:700; color:var(--ink); }
+  .cu-dec .dc-t { display:block; }
   .hoje-act { display:inline-flex; align-items:center; gap:var(--s1); min-height:44px; padding:0 var(--s3); }
   /* #168 decision confirm step (second tap) — online only */
   .dconf { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s2); width:100%; margin-top:var(--s2); }
@@ -4610,14 +4615,76 @@ function conselhoStart() {
     return conselhoOpen(r.body.run_id);
   }).catch(() => { CONSELHO.busy = false; CONSELHO.err = "sem conexão"; render(); });
 }
-function renderHoje(el) {
-  const since = hojeBaseline(OFFICER);
+// ---- #437 "Desde a sua última visita": the server keeps each person's last visit (any device)
+// and answers, from the feed alone, what is new, what changed on cards they already had, and
+// which open decisions' grounds moved. Without it (offline, cached pre-paint) the section falls
+// back to this device's own baseline (hojeBaseline).
+const CATCH = { data: null, busy: false, at: 0 };
+function catchLoad() {
+  if (CATCH.busy || STALE || OFFLINE || !Ctx.isLoggedIn()) return;
+  if (CATCH.at && Date.now() - CATCH.at < 10 * 60000) return;
+  CATCH.busy = true;
+  conselhoAct("catch_up", {}).then(r => { CATCH.data = r.status === 200 ? r.body : null; })
+    .catch(() => { CATCH.data = null; })
+    .finally(() => {
+      CATCH.busy = false; CATCH.at = Date.now();
+      const s = document.getElementById("hoje-alertas");
+      if (!s || VIEW !== "hoje" || !CATCH.data) return;
+      s.outerHTML = hojeNewSec();
+      const n = document.getElementById("hoje-alertas"); if (n) { bindRows(n); catchWire(n); }
+    });
+}
+function catchWire(el) {
+  if (isInd()) return;   // individuals have no Decisões register
+  el.querySelectorAll("[data-cud]").forEach(b => b.addEventListener("click", () => {
+    writeHash({ view: "decisoes" }); window.scrollTo(0, 0); decOpen(b.getAttribute("data-cud")); }));
+}
+function hojeNewSec() {
+  const cu = CATCH.data;
+  const since = cu ? cu.since : hojeBaseline(OFFICER);
   const al = hojeAlerts(OFFICER, since);
-  const top = al.cards.slice(0, 3).map(cardRow);
-  const alertsBody = (al.n ? (top.length ? `<div class="panel__bd--flush">${rowsCard(top)}</div>` : "") +
-      (al.sev.length ? rowsSectorEvents(al.sev.slice(0, 2)) : "") +
-      (al.radar.length ? rowsRadar({ events: al.radar.slice(0, 2), as_of: 1 }) : "")
-    : U.empty("Nada novo desde a sua última visita.", "", "✓"));
+  const sevN = Math.min(al.sev.length, 2), radN = Math.min(al.radar.length, 2);
+  const extra = (al.sev.length ? rowsSectorEvents(al.sev.slice(0, 2)) : "") +
+    (al.radar.length ? rowsRadar({ events: al.radar.slice(0, 2), as_of: 1 }) : "");
+  if (!cu) {
+    const top = al.cards.slice(0, 3).map(cardRow);
+    const body = al.n ? (top.length ? `<div class="panel__bd--flush">${rowsCard(top)}</div>` : "") + extra
+      : U.empty("Nada novo desde a sua última visita.", "", "✓");
+    // #215: the section lists a few highlights but counted everything — say "3 de 17".
+    const shown = top.length + sevN + radN;
+    return hojeSec("hoje-alertas", "Novo desde a sua última visita", shown < al.n ? `${shown} de ${al.n}` : al.n,
+      "desde " + dShort(since.slice(0, 10)) + (shown < al.n ? " · demais no Painel" : ""), body,
+      // only when it is purely CSO alert cards does one Painel panel (Radar de risco) hold the set
+      OFFICER === "cso" && al.cards.length === al.n ? "risks" : null, "Radar de risco");
+  }
+  // the feed keeps two weeks of runs (one card id per run): the newest run is the one to show
+  const byId = new Map();
+  (DATA.feed || []).forEach(c => { const o = byId.get(c.id);
+    if (!o || String(c.run_at || c.date || "") > String(o.run_at || o.date || "")) byId.set(c.id, c); });
+  const pick = xs => (xs || []).map(x => { const c = byId.get(x.id);
+    return c && inSector(c) ? { ...cardRow(c), watched: x.watched || !!c.watched, what: x.what } : null; }).filter(Boolean);
+  const nw = pick(cu.new), up = pick(cu.updated), decs = cu.decisions || [];
+  const nwS = nw.slice(0, 3), upS = up.slice(0, 3), dcS = decs.slice(0, 3);
+  const total = nw.length + up.length + decs.length + al.sev.length + al.radar.length;
+  const shown = nwS.length + upS.length + dcS.length + sevN + radN;
+  const grp = (t, n, shownN, html) => html ? `<h3 class="cu-h">${U.esc(t)} · ${shownN < n ? `${shownN} de ${n}` : n}</h3>${html}` : "";
+  const upRows = upS.map(r => ({ ...r, title: `${r.what} — ${r.title || ""}` }));
+  const decHtml = dcS.map(d => `<button class="hoje-rec cu-dec" data-cud="${U.esc(d.decision_id)}"${isInd() ? " disabled" : ""}>
+      <span class="dc-t">${U.esc(clipW(d.question || d.decision_id, 120))}</span>
+      <span class="dc-gr-b">${d.grounds_moved ? (d.grounds_moved === 1 ? "fundamento mudou" : `${d.grounds_moved} fundamentos mudaram`) : ""}${d.grounds_moved && d.review_due ? " · " : ""}${d.review_due ? "revisão venceu: registre o resultado" : ""}</span>
+      ${d.last && d.last.what ? `<span class="hd-note">${U.esc(clipW(d.last.what, 140))}</span>` : ""}</button>`).join("");
+  const body = total
+    ? grp("Novos", nw.length, nwS.length, nwS.length ? `<div class="panel__bd--flush">${rowsCard(nwS)}</div>` : "") +
+      grp("Mudaram desde que você viu", up.length, upS.length, upS.length ? `<div class="panel__bd--flush">${rowsCard(upRows)}</div>` : "") +
+      grp("Decisões com fundamentos em movimento", decs.length, dcS.length, decHtml) +
+      (extra ? `<h3 class="cu-h">Setor e produtos</h3>${extra}` : "")
+    : U.empty(cu.first_visit ? "Nada novo nas últimas 24 horas." : "Nada novo desde a sua última visita.", "", "✓");
+  const when = cu.first_visit ? "primeira visita · últimas 24 horas"
+    : "desde " + dShort(since.slice(0, 10)) + " " + new Date(since).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return hojeSec("hoje-alertas", "Desde a sua última visita", shown < total ? `${shown} de ${total}` : total,
+    when + (shown < total ? " · demais no Painel" : "") + (cu.decisions_error ? " · decisões indisponíveis agora" : ""), body);
+}
+function renderHoje(el) {
   const pri = hojePriorities(OFFICER);
   FLOW = (EX.flow || []).filter(t => (OFFICER === "cso" || t.officer === OFFICER || t.handoff === OFFICER) && inSector(t));
   FLOW.forEach(t => markSeen(t.id));
@@ -4630,13 +4697,7 @@ function renderHoje(el) {
         <span class="nonet">sem conexão</span>
         <button data-tv="aprovado" data-i="${i}">Aprovar</button><button data-tv="rejeitado" data-i="${i}">Rejeitar</button></div></div>`).join("") + `</div>`
     : U.empty("Nenhuma decisão pendente.", "", "✓");
-  // #215: the section lists a few highlights but counted everything — say "3 de 17".
-  const alShown = top.length + Math.min(al.sev.length, 2) + Math.min(al.radar.length, 2);
-  let html = hojeSec("hoje-alertas", "Novo desde a sua última visita", alShown < al.n ? `${alShown} de ${al.n}` : al.n,
-      "desde " + dShort(since.slice(0, 10)) + (alShown < al.n ? " · demais no Painel" : ""), alertsBody,
-      // the count mixes alert cards, sector events and product-radar alerts; only when it is purely
-      // CSO alert cards does one Painel panel (Radar de risco = every is_alert card) hold the set
-      OFFICER === "cso" && al.cards.length === al.n ? "risks" : null, "Radar de risco") +
+  let html = hojeNewSec() +
     hojeSec("hoje-prioridades", "Top 3 prioridades", null, OFFICER === "cso" ? "briefing semanal" : "recomendações",
       pri.length ? `<div class="panel__bd--flush">${rowsCard(pri)}</div>` : U.empty("Sem prioridades na janela.", "", "○")) +
     hojeSec("hoje-decisoes", "Decisões pendentes", pendAll.length > pend.length ? `${pend.length} de ${pendAll.length}` : pend.length,
@@ -4672,6 +4733,8 @@ function renderHoje(el) {
   renderPushBox();
   renderDigestBox();
   renderLockBox();
+  catchWire(el);
+  catchLoad();
   const sec = hashTokens().find(t => /^hoje-[a-z]+$/.test(t));
   if (sec) { const t = document.getElementById(sec); if (t) {
     const fold = t.closest("details"); if (fold) fold.open = true;   // deep link into the settings fold

@@ -260,3 +260,21 @@ already ingested, with no new Google News searches.
 - A secretaria or administrador marks the change as reviewed; the decision is not reopened. After
   the review date, the decision asks for its outcome there too.
 - Premises written by a person go into the PDF and the CSV; premises an agent proposed don't.
+
+### How *since your last visit* is built (#437, 2026-12-27)
+
+- The first section of Hoje, on both plans and every device. The server keeps each person's last
+  visit, so the phone and the desk agree. It is built from the published feed and the account's
+  own decisions, with no model call.
+- In order: **new** cards (watched companies first, then alerts by threat); cards the person
+  **already had that changed** (a newer dated fact, or a new stage, lifecycle, status or deadline);
+  and **open decisions** whose grounds moved (#447) or whose review date passed since the visit.
+  An event already told is not told again under another company's card.
+- Where it lives: the person's row in the account's member list (`OncaTenantMembers`, #426), not
+  `OncaPersonPrefs` as first planned. That table stays switched off until the #419 legal text is
+  approved; the member row already exists and is deleted with the account. The row keeps the
+  visit times and a snapshot of the cards the person had: hashed card ids, each with its fact date
+  and a hash of its state. No titles, no card ids in clear.
+- A visit is calls less than 30 minutes apart, so a reload keeps its baseline. The first visit
+  shows the last 24 hours. Offline, or before the server answers, the section falls back to this
+  device's own baseline. Agents can't call it (it is not an MCP tool) and it isn't journaled.

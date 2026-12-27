@@ -1178,6 +1178,42 @@ def _act_review_grounds(args: dict[str, Any], actor: str) -> tuple[str, int, dic
     return "applied", 200, {"decision_id": did, "grounds_reviewed_at": at}
 
 
+# ---- #437 "Desde a sua última visita": per person, both plans, no AI call --------------------
+def _act_catch_up(args: dict[str, Any], actor: str) -> tuple[str, int, dict[str, Any]]:
+    """apply (read, signed-in only): what is new for the caller since their last visit, and the
+    account's open decisions whose grounds moved. Records this visit (same baseline within 30 min)."""
+    from src.dashboard import catch_up, person_prefs, tenant_config
+    from src.synth import decision_log
+
+    tenant, sub = str(args.get("tenant") or "").strip(), str(args.pop("_sub", "") or "")
+    if not tenant or not sub:
+        return "blocked", 403, {"error": "só para quem entrou na própria conta"}
+    try:
+        cfg = tenant_config.get_tenant_config(tenant) or {}
+        if person_prefs.configured():
+            cfg = person_prefs.effective(cfg, sub) or cfg
+        feed = _account_feed(tenant)
+    except Exception as exc:  # noqa: BLE001 - no feed or prefs: say so, never a wrong "nothing new"
+        print(f"Warning: catch-up inputs unavailable: {type(exc).__name__}")
+        return "blocked", 503, {"error": "não foi possível montar o resumo agora"}
+    watched = {str(e) for e in cfg.get("watchlist") or []}
+    try:
+        since, base = catch_up.visit(tenant, sub, catch_up.snapshot(feed.get("feed") or [], watched),
+                                     individual=tenant_config.is_individual_id(tenant))
+    except Exception as exc:  # noqa: BLE001
+        print(f"Warning: catch-up visit unavailable: {type(exc).__name__}")
+        return "blocked", 503, {"error": "não foi possível ler sua última visita agora"}
+    try:
+        decs = decision_log.list_tenant_decisions(tenant, table=entity_registry._table())
+    except Exception as exc:  # noqa: BLE001 - the cards still answer; the page says decisions failed
+        print(f"Warning: catch-up decisions unavailable: {type(exc).__name__}")
+        decs = None
+    out = catch_up.digest(feed, since=since, base=base, watched=watched, decisions=decs or [])
+    if decs is None:
+        out["decisions_error"] = True
+    return "noop", 200, out
+
+
 # ---- #328 board brief (ADR 031): start a run, read its status --------------------------------
 _BOARD_REFUSALS = {
     "tenant_not_provisioned": "o briefing de conselho pertence a uma conta de organização",
@@ -1364,17 +1400,17 @@ def _plain(v: Any) -> Any:
 _SECRET_ARGS = ("api_key",)
 # #347: intents that carry a secret are never offered as MCP tools: a key typed into an agent
 # conversation is a key in a transcript.
-_NO_MCP = frozenset({"connect_model"})
+_NO_MCP = frozenset({"connect_model", "catch_up"})   # #437: a person's own visit, not an agent's
 _MODEL_INTENTS = frozenset({"model_status", "connect_model", "test_model", "disconnect_model"})
 
 
 # report_feedback: the client's free text must not be copied into the curation journal.
 _NO_JOURNAL = frozenset({"record_engagement", "list_product_radar", "report_feedback", "list_feedback",
                          "board_run_status",
-                         "team_status", "assumption_options"})   # #426: a read on every visit; role changes journal themselves
+                         "team_status", "assumption_options", "catch_up"})   # #426: a read on every visit; role changes journal themselves
 
 # results that must not be kept as an idempotency replay (#249: an invite code is shown once)
-_NO_REPLAY = frozenset({"issue_invite", "board_run_status", "team_status", "assumption_options"})  # a status must be read fresh
+_NO_REPLAY = frozenset({"issue_invite", "board_run_status", "team_status", "assumption_options", "catch_up"})  # a status must be read fresh
 
 # DEC-6: decision-management intents operate ON a decision — they must NOT be linked back as
 # "actions authorized BY" that decision (would self-reference).
@@ -1445,6 +1481,7 @@ _CATALOG: dict[str, tuple[str, Callable[..., tuple[str, int, dict[str, Any]]], s
     "assumption_options": (APPLY, _act_assumption_options, None),
     "set_assumptions": (APPLY, _act_set_assumptions, "decision_id"),
     "review_grounds": (APPLY, _act_review_grounds, "decision_id"),
+    "catch_up": (APPLY, _act_catch_up, None),                     # #437
 }
 _PREMISE_INTENTS = frozenset({"assumption_options", "set_assumptions", "review_grounds"})
 _TEAM_INTENTS = frozenset({"team_status", "set_member_role", "hand_over_seat"})
@@ -1455,7 +1492,7 @@ _BOARD_INTENTS = frozenset({"board_brief", "board_run_status", "decide_board_bri
 _SELF_SERVICE = frozenset({"record_decision", "set_outcome", "set_board_adoption",
                            "append_reference", "record_engagement", "report_feedback",
                            "delete_account", "join_company", "set_watchlist", *_MODEL_INTENTS, *_BOARD_INTENTS,
-                           *_TEAM_INTENTS, *_PREMISE_INTENTS})
+                           *_TEAM_INTENTS, *_PREMISE_INTENTS, "catch_up"})
 # #251: intents that only ever act on the verified caller — no origin-secret operator, no MCP.
 _SELF_ONLY = frozenset({"delete_account", "join_company"})
 # of those, the ones that act on an EXISTING decision — tenant-checked before they run
@@ -1528,7 +1565,7 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             if is_individual_id(identity.tenant):   # #419: neither is in the individual plan
                 return _resp(403, {"reason": "individual-plan",
                                    "error": "este recurso é das contas de organização"})
-        if intent == "set_watchlist":    # #419: whose list it is comes from the token, never the body
+        if intent in ("set_watchlist", "catch_up"):   # #419/#437: whose it is comes from the token
             args["_sub"] = identity.sub
         if intent in _MODEL_INTENTS:     # #347: the model-admin check reads a VERIFIED e-mail only
             verified = str((auth._claims(event) or {}).get("email_verified")).lower() == "true"
