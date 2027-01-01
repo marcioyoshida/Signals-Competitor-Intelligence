@@ -418,6 +418,10 @@
     padding: var(--s2) var(--s4); text-align: left; flex-wrap: wrap; }
   #board .panel .empty:only-child .em-ico { font-size: 14px; }
   #board .panel .empty:only-child .em-d::before { content: "· "; }
+  /* #456: a block with a description and actions is not a one-line strip */
+  #board .panel .empty.empty--block { flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 4px; }
+  #board .panel .empty.empty--block .em-d::before { content: none; }
+  #board .panel .empty.empty--block .em-d { max-width: 60ch; font-size: var(--fs-sm); }
   .crow .cl { font-size:var(--fs-sm); color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .crow .cv { text-align:right; font-variant-numeric:tabular-nums; font-size:var(--fs-meta); color:var(--ink-2); display:flex; gap:var(--s2); justify-content:flex-end; align-items:center; }
   .bar { height:14px; border-radius:var(--r-sm); background:var(--surface-3); overflow:hidden; }
@@ -844,8 +848,10 @@
     #viewTabs a[aria-current="page"] { background:var(--primary); color:var(--on-primary); border:0; }
     /* #425: four view tabs must leave the brand whole on a 360–400px phone; this has to come after
        the 15px rule above, or it loses (an earlier media rule of equal weight did). */
-    @media (max-width: 400px) { #viewTabs a { padding:0 9px; } }
-    @media (max-width: 370px) { #viewTabs a { padding:0 7px; font-size:13px; } }
+    /* #452: measured live, the 400px step left 412–430px phones overlapping the mark */
+    @media (max-width: 480px) { #viewTabs a { padding:0 8px; font-size:13.5px; } }
+    @media (max-width: 385px) { #viewTabs a { padding:0 6px; font-size:12.5px; } }
+    @media (max-width: 340px) { #viewTabs a { padding:0 4px; font-size:12px; } }
     #authBox { grid-area:acct; order:0; }
     #authBox .btn { min-height:44px; font-size:var(--fs-sm); padding:0 var(--s4); border-radius:10px; }
     body.is-authed #authBox { display:none; }
@@ -1053,6 +1059,8 @@
   @media (pointer: coarse) {
     .traj-f a[data-ev], .rec-a a[data-ev], .exrow .meta a, .exrow .ttl-more { position:relative; }
     .traj-f a[data-ev]::before, .rec-a a[data-ev]::before { content:""; position:absolute; inset:-16px -8px; }
+    /* #455: the map controls are 28px to the eye, 44px to a finger */
+    .sc-btn { position:relative; } .sc-btn::before { content:""; position:absolute; inset:-8px -2px; }
     .exrow .meta a { margin-right:8px; }                          /* keep neighbouring [n] hit areas apart */
     .exrow .meta a::before { content:""; position:absolute; inset:-16px -8px; }
     .exrow .ttl-more::before { content:""; position:absolute; inset:-14px -10px; }
@@ -3809,7 +3817,7 @@ function onEvidence(a) {
   engage("why", "open", evId);   // #287
   const host = a.closest(".traj") || a.closest(".rec");
   if (host && host.dataset.did) beacon(host.dataset.did, evUrl(evId), host.dataset.off || OFFICER);
-  inspect(evId);
+  inspect(inspectTarget(evId) || evId);   // #451: an entity id opens its latest card, like a row does
 }
 
 // --- CPO charts (inline SVG-free bars; sequential provenance ramp on --info) -
@@ -4040,6 +4048,9 @@ async function loadIbis() {
   wireIbis(box);
 }
 function render() {
+  // #450: while the sign-in / no-access gate is up, nothing repaints the board (a hashchange, Back
+  // after signing out): the gate stays until the page reloads signed in.
+  if (document.body.classList.contains("is-gated")) return;
   if (!ADMIN && Ctx.isEntryTier(DATA)) { mountEntry(); return; }
   document.querySelectorAll("#officerTabs a").forEach(a =>
     a.setAttribute("aria-current", a.getAttribute("data-officer") === OFFICER ? "page" : "false"));
@@ -5489,7 +5500,7 @@ function inspectEnforcement(id) {
 function inspectTarget(id) {
   id = String(id || "");
   if (!id) return null;
-  if (BYID[id] || id.indexOf("sector_event:") === 0 || id.indexOf("enf:") === 0) return id;
+  if (BYID[id] || id.indexOf("sector_event:") === 0 || id.indexOf("enf:") === 0 || distressOf(id)) return id;
   // a Hoje trajectory keyed by ENTITY ("Inadimplência elevada — Crefisa"): its latest card
   const cs = Object.values(BYID).filter(c => c.entity === id)
     .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
@@ -5584,9 +5595,36 @@ function cardDetail(c) {
   const grp = (c.group_event_for || []).length ? `<p class="hd-note">${U.esc(groupTxt(c))}</p>` : "";
   return meta + grp + (c.brief && c.brief.what ? briefHtml(c.brief, body) : `<div class="callout">${body}</div>`) + src;
 }
+// #451: an insolvency trajectory cites the insolvency-register record (a BCB regime act, or the
+// news that named it), not a feed card. The record and its sources are in the scoped feed.
+function distressOf(id) {
+  id = String(id || "");
+  if (!id) return null;
+  return (DATA.distress || []).find(r => r && (r.id === id || (r.evidence || []).indexOf(id) !== -1)) || null;
+}
+const DISTRESS_PT = { liquidacao_extrajudicial: "liquidação extrajudicial", recuperacao_judicial: "recuperação judicial",
+  recuperacao_extrajudicial: "recuperação extrajudicial", falencia: "falência", intervencao: "intervenção",
+  raet: "regime de administração especial temporária" };
+function inspectDistress(id) {
+  const r = distressOf(id);
+  if (!r) return false;
+  const kind = DISTRESS_PT[r.kind] || String(r.kind || "").replace(/_/g, " ");
+  const src = (r.sources || []).filter(x => x && x.url).map(x => `<li><a href="${U.esc(x.url)}" target="_blank" rel="noopener">${U.esc(x.title || x.publisher || U.hostOf(x.url))}</a>` +
+    ` <span class="hd-note">${U.esc(x.source || x.kind || "")}${x.date ? " · " + U.esc(dShort(x.date)) : ""}</span></li>`).join("");
+  const latest = r.latest_url && !(r.sources || []).some(x => x && x.url === r.latest_url)
+    ? `<li><a href="${U.esc(r.latest_url)}" target="_blank" rel="noopener">${U.esc(r.latest_title || U.hostOf(r.latest_url))}</a></li>` : "";
+  document.getElementById("drTitle").textContent = "Insolvência — " + (r.label || r.subject_name || r.entity || "");
+  document.getElementById("drBody").innerHTML = `<div class="callout"><p><b>${U.esc(r.label || r.subject_name || "—")}</b></p>` +
+    (r.latest_title ? `<p>${U.esc(r.latest_title)}</p>` : "") +
+    `<p class="hd-note">${U.esc(kind)}${r.regime_status ? " · " + U.esc(r.regime_status) : ""}${r.date ? " · desde " + U.esc(dShort(r.date)) : ""}</p>` +
+    (src || latest ? `<div class="dsec-h">Fontes</div><ol>${src}${latest}</ol>` : `<p class="hd-note">Registro sem link de fonte.</p>`) + `</div>`;
+  openDrawer(null);
+  return true;
+}
 function inspect(id) {
   if (String(id || "").indexOf("sector_event:") === 0 && inspectSectorEvent(id)) return;
   if (String(id || "").indexOf("enf:") === 0 && inspectEnforcement(id)) return;
+  if (!BYID[id] && inspectDistress(id)) return;
   const c = BYID[id];
   document.getElementById("drTitle").textContent = (c && (c.entity_label || c.subject_label || c.entity)) || "Detalhe";
   document.getElementById("drBody").innerHTML = c ? cardDetail(c) : U.empty("Sem cartão citável", `id: ${id || "—"}`, "○");
@@ -5661,11 +5699,11 @@ async function resolveSharedLink() {
 // close button), Tab stays inside, Esc closes, and focus returns to the row that opened it.
 let DR_RETURN = null;
 function drawerIsOpen() { return document.getElementById("drawer").classList.contains("open"); }
-// #200 row 7: in the store app, Android's back button is the WebView's history.back(), so an
+// #200 row 7 (store app, Android back = history.back()) and #453 (the browser's Back): an
 // open drawer owns one history entry (same URL, no hashchange): back closes it instead of
 // leaving the view or closing the app. Closing it any other way consumes that entry.
 let DR_HIST = false;
-const DR_HIST_ON = !!(window.OncaCtx && window.OncaCtx.inApp());
+const DR_HIST_ON = true;   // #453: on the web too, Back closes the drawer before it leaves the view
 window.addEventListener("popstate", () => { if (DR_HIST && drawerIsOpen()) { DR_HIST = false; closeDrawer(); } });
 function openDrawer(shareId) {
   if (!drawerIsOpen()) {

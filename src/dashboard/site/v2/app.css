@@ -468,6 +468,8 @@ details.fold.chg > summary { padding: var(--s2) var(--s3); font-size: var(--fs-m
   background: var(--primary-weak, var(--surface-2)); color: var(--primary); }
 .join__h { font-weight: 700; color: var(--ink); font-size: var(--fs-sm); }
 .gate .join .em-d, .join .em-d { max-width: none; }
+/* #455: the gate's footer links are a row of destinations: 44px to a finger */
+@media (pointer: coarse) { .gate-links a { position: relative; } .gate-links a::before { content: ""; position: absolute; inset: -14px -4px; } }
 .join__inv, .join__reg { display: flex; flex-direction: column; align-items: stretch; gap: var(--s2); width: 100%; }
 .join__inv input { width: 100%; box-sizing: border-box; min-height: 46px; background: var(--surface-2); color: var(--ink);
   border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font: inherit; font-size: 16px;

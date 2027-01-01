@@ -878,7 +878,7 @@
         <div class="em-d">Use o e-mail corporativo cadastrado pela sua empresa, ou sua conta Apple ou Google.
           Você verá só os setores licenciados para a sua conta.</div>
         <div style="margin-top:var(--s3)"><button class="btn btn--primary" id="__gateLogin">Entrar</button></div>
-        <div class="em-d" style="margin-top:var(--s3)">Ainda não tem conta? <a href="/pricing.html">Ver planos</a> ·
+        <div class="em-d gate-links" style="margin-top:var(--s3)">Ainda não tem conta? <a href="/pricing.html">Ver planos</a> ·
           <a href="/sample/">Ver exemplo</a> · <a href="/docs/">Como funciona</a> · <a href="/">Início</a></div></div>`;
     }
     if (kind === "noAccess") {
@@ -1709,7 +1709,8 @@
       + "ofertas — cada um com a fonte clicável. Os painéis executivos fazem parte do plano SaaS.";
     const board = $("board");
     if (!board) return;
-    const cards = feed(D).slice().sort(byDateThreat);
+    // #454: the feed keeps two weeks of runs (one row per card id per run): the newest of each
+    const cards = (U.newestById ? Object.values(U.newestById(feed(D))) : feed(D).slice()).sort(byDateThreat);
     const ctas = APP ? (mods.some((m) => bandOf(m)) ? `<span class="hd-note">${PLAN_NOTE}</span>` : "")
       : mods.filter((m) => bandOf(m)).map((m) =>
       `<a class="btn btn--primary" data-upg="${esc(m)}" href="${esc(upgradeHref(bandOf(m), m, D.upgrade))}">Assinar SaaS · ${esc(indLabel(m))}</a>`).join(" ");
@@ -1720,7 +1721,7 @@
           <div class="panel__bd panel__bd--flush panel__bd--scroll" id="entryCards"></div></div></section>
       <section class="band" id="entrySaas"><div class="band-hd"><span class="overline">Painéis executivos</span>
         <span class="rule"></span><span class="badge badge--ghost">SaaS</span></div>
-        <div class="panel"><div class="panel__bd"><div class="empty"><div class="em-ico" aria-hidden="true">${(U.EMPTY_ICONS || {})["◐"] || "◐"}</div>
+        <div class="panel"><div class="panel__bd"><div class="empty empty--block"><div class="em-ico" aria-hidden="true">${(U.EMPTY_ICONS || {})["◐"] || "◐"}</div>
           <div class="em-t">Disponível no SaaS</div>
           <div class="em-d">Painéis por diretoria (Estratégia, Risco, Compliance, Produto, Regulatório), estresse e recuperação judicial, movimentos
             de capital, reputação, demonstrações financeiras, frameworks por entidade e Pergunte à Onça fazem

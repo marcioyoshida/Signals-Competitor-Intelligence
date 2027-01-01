@@ -292,5 +292,5 @@ def test_history_and_sources_speak_plainly():
 def test_narrow_phone_tab_padding_comes_after_the_base_rule():
     # Four view tabs clipped the brand to "ON" at 390px: the narrow rule sat before the 15px base rule.
     base = HTML.index('#viewTabs a { min-height:44px; padding:0 15px;')
-    narrow = HTML.index("@media (max-width: 400px) { #viewTabs a { padding:0 9px; } }")
+    narrow = HTML.index("@media (max-width: 480px) { #viewTabs a { padding:0 8px; font-size:13.5px; } }")   # #452
     assert narrow > base
