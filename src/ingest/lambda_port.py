@@ -78,6 +78,14 @@ def _dou_with_stats(recs: list) -> list:
 # warning here under its health label; _source_budget's own "ok" record carries it.
 _HEALTH_WARNING: dict[str, str] = {}
 DOU_HEALTH_LABEL = "Diário Oficial"
+CGIBS_HEALTH_LABEL = "CGIBS (reforma tributária)"
+
+
+def _with_warning(label: str, warnings: list[str], records: Any) -> Any:
+    """#458: hand a source's own warnings (set during its fetch) to its health row."""
+    if warnings:
+        _HEALTH_WARNING[label] = "; ".join(warnings)[:300]
+    return records
 
 
 def _stop_before(deadline: float, per_source: int, margin: int | None = None) -> float:
@@ -1322,8 +1330,8 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         "cvm_normas": lambda: federal_acts.annotate(
             cvm_normas.fetch_recent(lookback_days=cvm_normas_lookback)),
         # #434: the IBS committee's own resolutions and notices (its joint acts come via the DOU)
-        "cgibs": lambda: federal_acts.annotate(
-            cgibs.fetch_recent(lookback_days=P["cgibs"]["lookback_days"])),
+        "cgibs": lambda: _with_warning(CGIBS_HEALTH_LABEL, cgibs.LAST_WARNING, federal_acts.annotate(
+            cgibs.fetch_recent(lookback_days=P["cgibs"]["lookback_days"]))),
         "dou": lambda: (_dou_with_stats(dou.fetch_dou(
                             dou_terms, lookback_days=dou_lookback, topic_terms=dou_topics,
                             topic_organs=dou_topic_organs, max_topic_terms=dou_max_topics,

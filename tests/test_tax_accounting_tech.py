@@ -184,3 +184,63 @@ def test_tenant_feed_never_names_the_unoffered_industry():
     assert feed == before  # the shared feed is not edited in place
     # A tenant that does hold it (a named buyer with an explicit plan) still gets it.
     assert "tax-accounting-tech" in json.dumps(scope_feed_to_modules(feed, ["tax-accounting-tech"]))
+
+
+# --- #458: found in the one-week review ------------------------------------------------------
+_PAGE_458 = """
+<div id="accordion-7" class="panel-group"><h4 class="panel-title">RESOLUÇÃO CGIBS Nº 27, DE 30 DE DEZEMBRO DE 2026</h4>
+<p><a href="/upload/arquivos/202612/30132810-resolucao-cgibs-27-2026.pdf">Resolucao 27</a></p>
+<p><strong>Altera a Resolução CGIBS nº 6, que regulamenta o Imposto sobre Bens e Serviços (IBS).</strong></p>
+<p>Publicada e disponibilizada no site do CGIBS em 30/11/2026</p></div>
+<div id="accordion-8" class="panel-group"><h4 class="panel-title">RESOLUÇÃO CGIBS Nº 25, DE 30 DE DEZEMBRO DE 2026</h4>
+<p><a href="/upload/arquivos/202612/30132808-resolucao-cgibs-25-2026-remuneracao.pdf">Resolucao 25</a></p>
+<p><strong>Institui as vantagens remuneratórias dos membros do Conselho Superior e dos servidores.</strong></p>
+<p>Publicada e disponibilizada no site do CGIBS em 30/11/2026</p></div>
+"""
+
+
+def test_an_act_is_never_dated_before_it_was_signed():
+    """The site says "de 30 de dezembro", "disponibilizada em 30/11": the upload path says 30/12."""
+    acts = {a["id"]: a for a in cgibs.parse_resolucoes(_PAGE_458)}
+    assert acts["cgibs:resolucao-27-2026"]["date"] == "2026-12-30"
+    no_upload = _PAGE_458.replace("202612/30132810", "x")
+    assert {a["id"]: a for a in cgibs.parse_resolucoes(no_upload)}["cgibs:resolucao-27-2026"]["date"] == "2026-12-30"
+    assert cgibs._signed("RESOLUÇÃO CGIBS Nº 6, DE 30 DE ABRIL DE 2026") == "2026-04-30"
+    assert cgibs._signed("RESOLUÇÃO CGIBS Nº 6, DE 31 DE FEVEREIRO DE 2026") is None
+
+
+def test_the_committees_staff_pay_is_not_a_card():
+    assert "cgibs:resolucao-25-2026" not in {a["id"] for a in cgibs.parse_resolucoes(_PAGE_458)}
+
+
+def test_a_firewall_page_instead_of_rss_is_a_warning_not_zero_notices():
+    rejected = "<html><head><title>Request Rejected</title></head><body>The requested URL was rejected.</body></html>"
+    pages = {cgibs.RESOLUCOES_URL: _PAGE, cgibs.RSS_URL: rejected}
+    acts = cgibs.fetch_recent(30, fetcher=pages.__getitem__, today=dt.date(2026, 12, 25))
+    assert [a["id"] for a in acts] == ["cgibs:resolucao-23-2026"]       # the resolutions still count
+    assert "not RSS" in cgibs.LAST_WARNING[0]
+    assert "rejected" in cgibs.LAST_WARNING[0]
+    cgibs.fetch_recent(30, fetcher={cgibs.RESOLUCOES_URL: _PAGE, cgibs.RSS_URL: _RSS}.__getitem__,
+                       today=dt.date(2026, 12, 25))
+    assert cgibs.LAST_WARNING == []                                     # cleared on the next good run
+
+
+def test_a_cgibs_card_names_the_committee_not_the_diario_oficial():
+    from src.synth import card_brief
+    rec = {"source": "CGIBS", "organ": cgibs.ORGAN, "doc_type": "Resolução"}
+    assert card_brief._organ(rec) == "O Comitê Gestor do IBS"
+    assert card_brief._organ({"source": "CGIBS"}) == "O Comitê Gestor do IBS"
+    assert card_brief._organ({"source": "DOU", "organ": "Atos do Poder Legislativo"}) == "O Diário Oficial"
+
+
+def test_the_cgibs_warning_reaches_its_health_row():
+    from src.ingest import lambda_port
+    from src.ingest import source_health as sh
+    import time as _time
+
+    sh.reset()
+    with lambda_port._source_budget(lambda_port.CGIBS_HEALTH_LABEL, _time.monotonic() + 60, 30):
+        lambda_port._with_warning(lambda_port.CGIBS_HEALTH_LABEL, ["notices feed failed: x"], [])
+    rec = sh.ledger()[lambda_port.CGIBS_HEALTH_LABEL]
+    assert rec["last_error"] is None and rec["last_warning"] == "notices feed failed: x"
+    assert next(s for s in registry.SOURCES if s.id == "cgibs").label == lambda_port.CGIBS_HEALTH_LABEL

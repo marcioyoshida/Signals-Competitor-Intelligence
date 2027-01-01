@@ -337,7 +337,8 @@ def _act_fact(s: dict[str, Any], out: dict[str, Any]) -> dict[str, Any] | None:
 
 
 _SEV_PT = {"critical": "crítica", "high": "alta", "medium": "média", "low": "baixa"}
-_ORGANS = [("apostas", "A Secretaria de Prêmios e Apostas"), ("defesa economica", "O CADE"), ("seguros privados", "A SUSEP"),
+_ORGANS = [("comite gestor do imposto sobre bens", "O Comitê Gestor do IBS"),   # #458, before "executivo"
+           ("apostas", "A Secretaria de Prêmios e Apostas"), ("defesa economica", "O CADE"), ("seguros privados", "A SUSEP"),
            ("previdencia complementar", "A PREVIC"), ("banco central", "O Banco Central"), ("valores mobiliarios", "A CVM"),
            ("presidencia", "A Presidência da República"), ("executivo", "O Poder Executivo")]
 
@@ -349,7 +350,8 @@ def _organ(s: dict[str, Any]) -> str:
             return name
     if "CMN" in str(s.get("doc_type") or ""):
         return "O Conselho Monetário Nacional"
-    return {"BCB": "O Banco Central", "CVM": "A CVM", "SUSEP": "A SUSEP"}.get(str(s.get("source") or ""), "O Diário Oficial")
+    return {"BCB": "O Banco Central", "CVM": "A CVM", "SUSEP": "A SUSEP",
+            "CGIBS": "O Comitê Gestor do IBS"}.get(str(s.get("source") or ""), "O Diário Oficial")
 
 
 # --- the lead fact and the score -----------------------------------------------------------------------

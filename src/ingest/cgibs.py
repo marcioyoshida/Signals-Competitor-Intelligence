@@ -40,12 +40,29 @@ _UPLOAD_DATE_RE = re.compile(r"/upload/arquivos/(\d{4})(\d{2})/(\d{2})")
 _NUMBER_RE = re.compile(r"resolu\w*\s+(?:cgibs\s+)?(?:n[º°o.]{0,2}\s*)?(\d+)", re.I)
 #: The committee's internal business (its budget, ethics panel, elections, staff): not a tax rule.
 _INTERNAL_RE = re.compile(r"or[çc]ament|[ée]tica|elei[çc][ãa]o|regimento|licita[çc]|for[çc]a de trabalho|"
-                          r"comiss[õo]es de trabalho|di[áa]rias|organograma", re.I)
+                          r"comiss[õo]es de trabalho|di[áa]rias|organograma|remunera", re.I)   # #458: staff pay
 #: RSS notices worth a card: a deadline, a rule, a system taxpayers must use.
 _RELEVANT_RE = re.compile(r"\bprazos?\b|prorrog|adia|regulament|resolu[çc]|portaria|\batos?\b|regras?\b|split|"
                           r"documentos? fisca|nota fiscal|\bDeRE\b|al[íi]quota|obrigat[óo]ri|leiaute|"
                           r"nota t[ée]cnica|comunicado|cr[ée]dito", re.I)
 _CDATA_RE = re.compile(r"(?s)<!\[CDATA\[(.*?)\]\]>")
+_MONTHS = {m: i for i, m in enumerate(("janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho",
+                                        "agosto", "setembro", "outubro", "novembro", "dezembro"), 1)}
+_SIGNED_RE = re.compile(r"\bDE\s+(\d{1,2})[º°]?\s+DE\s+([A-ZÇÃa-zçã]+)\s+DE\s+(\d{4})", re.I)
+#: #458: the notices feed sometimes answers 200 with the site firewall's page instead of RSS
+LAST_WARNING: list[str] = []
+
+
+def _signed(title: str) -> str | None:
+    """The act's own date from its title ("…, DE 30 DE DEZEMBRO DE 2026"), ISO, else None."""
+    m = _SIGNED_RE.search(title or "")
+    month = _MONTHS.get(m[2].lower().replace("ç", "c").replace("ã", "a")) if m else None
+    if not month:
+        return None
+    try:
+        return dt.date(int(m[3]), month, int(m[1])).isoformat()
+    except ValueError:
+        return None
 
 
 def _text(fragment: str) -> str:
@@ -84,7 +101,11 @@ def parse_resolucoes(page: str) -> list[dict[str, Any]]:
         summary = next((_text(s) for s in _STRONG_RE.findall(panel) if "<a " not in s), "")
         pub = _PUBLISHED_RE.search(_text(panel))
         up = _UPLOAD_DATE_RE.search(link.group(1))
-        date = (f"{pub[3]}-{pub[2]}-{pub[1]}" if pub else f"{up[1]}-{up[2]}-{up[3]}" if up else None)
+        uploaded = f"{up[1]}-{up[2]}-{up[3]}" if up else None
+        date = f"{pub[3]}-{pub[2]}-{pub[1]}" if pub else uploaded
+        signed = _signed(title)
+        if signed and date and date < signed:     # #458: "de 30 de dezembro", "publicada em 30/11"
+            date = uploaded if uploaded and uploaded >= signed else signed
         year = re.search(r"\b(20\d{2})\b(?!.*\b20\d{2}\b)", title) or (date and re.match(r"(\d{4})", date))
         rid = f"cgibs:resolucao-{num.group(1)}-{year.group(1) if year else ''}".rstrip("-")
         if _INTERNAL_RE.search(f"{title} {label} {summary}"):
@@ -96,6 +117,9 @@ def parse_resolucoes(page: str) -> list[dict[str, Any]]:
 
 def parse_rss(body: str) -> list[dict[str, Any]]:
     """The feed's notices that state a rule, a deadline or a system change."""
+    if "<channel" not in (body or ""):
+        snippet = _text(re.sub(r"(?s)<head>.*?</head>", "", body or ""))[:60]
+        raise RuntimeError(f"CGIBS notices feed is not RSS: {snippet or 'empty'}")
     out: list[dict[str, Any]] = []
     for block in re.findall(r"(?s)<item>(.*?)</item>", body or ""):
         f = {t: _text(v) for t, v in re.findall(r"(?s)<(title|link|dc:date|description)>(.*?)</\1>", block)}
@@ -114,6 +138,7 @@ def fetch_recent(lookback_days: int = 30, *, fetcher: Callable[[str], str] | Non
     """Resolutions and notices of the last ``lookback_days``, newest first. Raises when the
     resolutions page no longer has a single act (a redesign must not read as "no news")."""
     get = fetcher or _get
+    LAST_WARNING.clear()
     page = get(RESOLUCOES_URL)
     acts = parse_resolucoes(page)
     if not acts:
@@ -122,5 +147,6 @@ def fetch_recent(lookback_days: int = 30, *, fetcher: Callable[[str], str] | Non
         acts += parse_rss(get(RSS_URL))
     except Exception as exc:  # the resolutions still count
         print(f"Warning: CGIBS notices feed failed: {exc}")
+        LAST_WARNING.append(f"notices feed failed: {exc}"[:200])
     cutoff = ((today or dt.date.today()) - dt.timedelta(days=lookback_days)).isoformat()
     return sorted((a for a in acts if a["date"] and a["date"] >= cutoff), key=lambda a: a["date"], reverse=True)
