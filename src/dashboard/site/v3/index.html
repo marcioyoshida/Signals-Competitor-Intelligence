@@ -1060,7 +1060,7 @@
     .traj-f a[data-ev], .rec-a a[data-ev], .exrow .meta a, .exrow .ttl-more { position:relative; }
     .traj-f a[data-ev]::before, .rec-a a[data-ev]::before { content:""; position:absolute; inset:-16px -8px; }
     /* #455: the map controls are 28px to the eye, 44px to a finger */
-    .sc-btn { position:relative; } .sc-btn::before { content:""; position:absolute; inset:-8px -2px; }
+    .sc-btn { position:relative; z-index:1; } .sc-btn::before { content:""; position:absolute; inset:-8px -2px; }
     .exrow .meta a { margin-right:8px; }                          /* keep neighbouring [n] hit areas apart */
     .exrow .meta a::before { content:""; position:absolute; inset:-16px -8px; }
     .exrow .ttl-more::before { content:""; position:absolute; inset:-14px -10px; }
