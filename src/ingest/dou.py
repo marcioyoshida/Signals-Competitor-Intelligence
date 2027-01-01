@@ -49,6 +49,18 @@ SITE_HOST = "www.in.gov.br"
 MAX_SITE_HOPS = 2          # redirects followed while they stay on SITE_HOST
 _REDIRECT_LOG_MAX = 3      # same-site redirects printed per run (path only, to learn the pattern)
 _redirects_logged = [0]
+# #436: while fetch_dou runs with a deadline, every request's timeout is capped at the time left,
+# so the last download can't outlive the source's alarm (2027-01-01 20:36: a 30 s read timeout
+# started inside the margin and the 180 s alarm dropped the run).
+_DEADLINE: list[float | None] = [None]
+MIN_REQUEST_SEC = 3.0
+
+
+def _timeout(timeout: float) -> float:
+    d = _DEADLINE[0]
+    if d is None:
+        return timeout
+    return max(MIN_REQUEST_SEC, min(timeout, d - time.monotonic()))
 
 
 def _path(url: str) -> str:
@@ -58,7 +70,7 @@ def _path(url: str) -> str:
 def _get(url: str, *, params: Any = None, timeout: float = 30) -> requests.Response:
     """GET on www.in.gov.br only. A redirect that stays on www.in.gov.br is followed (at most
     ``MAX_SITE_HOPS``); one off the site, or one more hop, raises DouUnavailable unfollowed."""
-    resp = requests.get(url, params=params, timeout=timeout, headers=_UA, allow_redirects=False)
+    resp = requests.get(url, params=params, timeout=_timeout(timeout), headers=_UA, allow_redirects=False)
     here = getattr(resp, "url", None) or url
     hops = 0
     while 300 <= resp.status_code < 400:
@@ -73,7 +85,7 @@ def _get(url: str, *, params: Any = None, timeout: float = 30) -> requests.Respo
             _redirects_logged[0] += 1
             print(f"Info: DOU redirect within {SITE_HOST} (HTTP {resp.status_code}): "
                   f"{_path(here)} -> {_path(nxt)}")
-        resp = requests.get(nxt, timeout=timeout, headers=_UA, allow_redirects=False)
+        resp = requests.get(nxt, timeout=_timeout(timeout), headers=_UA, allow_redirects=False)
         here, hops = getattr(resp, "url", None) or nxt, hops + 1
     return resp
 DEFAULT_LOOKBACK_DAYS = 30
@@ -159,7 +171,16 @@ LAST_STATS: dict[str, Any] = {}
 _TEXTO_RE = re.compile(r'<div class="texto-dou">(.*?)</div>\s*</div>', re.S)
 
 
-def fetch_dou(
+def fetch_dou(*args: Any, deadline: float | None = None, **kwargs: Any) -> list[dict[str, Any]]:
+    """See ``_fetch_dou``. With a ``deadline``, each request's timeout is capped to the time left."""
+    _DEADLINE[0] = deadline
+    try:
+        return _fetch_dou(*args, deadline=deadline, **kwargs)
+    finally:
+        _DEADLINE[0] = None
+
+
+def _fetch_dou(
     terms: Iterable[str],
     lookback_days: int = DEFAULT_LOOKBACK_DAYS,
     sections: Iterable[str] = DEFAULT_SECTIONS,
@@ -222,7 +243,7 @@ def fetch_dou(
     def late() -> bool:
         if halt["queries"]:
             return True
-        if deadline is None or time.monotonic() < deadline:
+        if deadline is None or time.monotonic() < deadline - MIN_REQUEST_SEC:
             return False
         halt["queries"] = True
         stats.setdefault("partial", "budget")

@@ -431,3 +431,32 @@ def test_saturation_records_missing_days():
     assert {x["section"] for x in sat} == {"do1", "do2"}
     assert all(x["missing_days"] == (dt.date.fromisoformat(x["oldest"]) - dt.date(2026, 8, 28)).days
                for x in sat)
+
+
+def test_each_request_timeout_is_capped_at_the_time_left(monkeypatch):
+    """2027-01-01 20:36: a download started 20 s before the alarm waited its full 30 s timeout."""
+    clock = [1000.0]
+    monkeypatch.setattr(dou.time, "monotonic", lambda: clock[0])
+    timeouts = []
+
+    def fake_get(url, **kw):
+        timeouts.append(kw["timeout"])
+        return _Hop(200, text=_html([_item(f"p{len(timeouts)}", "PORTARIA", SUSEP, "16/12/2026",
+                                           content="... A ...")]), url=url)
+    monkeypatch.setattr(dou.requests, "get", fake_get)
+    dou.fetch_dou(["A"], today=dt.date(2026, 12, 18), pause_sec=0, classify=False, full_text=False,
+                  deadline=1012.0)
+    assert timeouts == [12.0]                              # not 30
+    assert dou._DEADLINE[0] is None                        # no cap outside the call
+    dou._get("https://www.in.gov.br/x")
+    assert timeouts[-1] == 30
+
+
+def test_no_request_starts_with_less_than_the_minimum_left(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(dou.time, "monotonic", lambda: clock[0])
+    asked = []
+    acts = dou.fetch_dou(["A"], today=dt.date(2026, 12, 18), pause_sec=0, classify=False,
+                         full_text=False, fetcher=lambda t, s, e: asked.append(t) or "",
+                         deadline=1000.0 + dou.MIN_REQUEST_SEC - 0.5)
+    assert acts == [] and asked == [] and dou.LAST_STATS["partial"] == "budget"
