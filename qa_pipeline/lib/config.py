@@ -26,7 +26,7 @@ ENTRY_TIER_PERSONAS = frozenset({"entry"})
 
 def officer_suite_persona(event: dict) -> str:
     """The persona for a journey through /exec's officer suite. The state machine
-    (infra/qa_pipeline.py) still sends persona="entry" for smoke/routing/resilience; an
+    (infra/qa_pipeline_stack.py) still sends persona="entry" for smoke/routing/resilience; an
     Entry-tier persona is swapped for the sovereign one instead of failing on hidden controls.
     Any other explicit persona is honored."""
     persona = event.get("persona") or OFFICER_SUITE_PERSONA

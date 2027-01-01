@@ -20,7 +20,7 @@ scoped, dashboard content — the product itself gates that behind basic-auth + 
 purpose, so a public status page a la Fleet Monitor's uptime page is the wrong model here).
 
 This is also, deliberately, the ONE place in this pipeline that raises when `hard_gates_ok`
-is False — every hard-gate branch upstream gets `.add_catch()`'d (infra/qa_pipeline.py)
+is False — every hard-gate branch upstream gets `.add_catch()`'d (infra/qa_pipeline_stack.py)
 specifically so a real failure doesn't abort the Parallel state before this report can run,
 which means the Step Functions EXECUTION would otherwise show SUCCEEDED even when a hard
 gate failed. Raising here, AFTER the report is fully built and uploaded, is what makes
@@ -165,7 +165,7 @@ def run(event: dict) -> dict:
     if not hard_gates_ok:
         # The report is fully built and uploaded ABOVE this line regardless — raising here
         # only affects what happens AFTER: every hard-gate branch's failure got
-        # `.add_catch()`'d (infra/qa_pipeline.py) specifically so a real failure doesn't
+        # `.add_catch()`'d (infra/qa_pipeline_stack.py) specifically so a real failure doesn't
         # abort QaBranches before the report can run. But that means the Step Functions
         # EXECUTION itself would otherwise show SUCCEEDED even when a hard gate failed —
         # this task is the one place left where a genuine failure needs to surface as an

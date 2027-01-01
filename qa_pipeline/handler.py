@@ -61,7 +61,7 @@ def _run_login(event: dict) -> dict:
         "persona": persona, "tenant_id": creds["tenant_id"], "session_storage": storage,
         # `payload_response_only=True` on QaLoginTask replaces the state's output with
         # exactly this dict — echo run_id back so it survives into the Map (#133 needs
-        # every branch sharing one run_id; see infra/qa_pipeline.py's RUN_ID note).
+        # every branch sharing one run_id; see infra/qa_pipeline_stack.py's RUN_ID note).
         "run_id": event.get("run_id"),
     }
 

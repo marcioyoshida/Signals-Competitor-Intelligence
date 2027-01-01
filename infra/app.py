@@ -4411,7 +4411,7 @@ from cicd import OncaCicdStack  # noqa: E402  (local module, after app-stack def
 OncaCicdStack(app, "OncaCicdStack")
 # ADR 027 (#127) — the Playwright/Bedrock navigation+visual QA pipeline, its own stack
 # (own IAM role/failure domain, never coupled to the data pipeline or the app deploy).
-from qa_pipeline import OncaQaPipelineStack  # noqa: E402  (local module, after app-stack def)
+from qa_pipeline_stack import OncaQaPipelineStack  # noqa: E402  (local module; #433: not "qa_pipeline", the package)
 
 OncaQaPipelineStack(app, "OncaQaPipelineStack")
 # O1 (#136) — cross-cloud AWS->GCP credential bridge for the GDELT macro-theme spike,

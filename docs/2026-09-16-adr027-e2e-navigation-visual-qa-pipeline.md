@@ -3,7 +3,7 @@
 - Status: **Concluded (2026-10-28)** — all eight phase issues (#126–#133) shipped and closed
   2026-09-17 (`b7a7a6b` personas, `bbc0095` scaffold, `0e9e3a5` matrix, `cafa9ab` smoke +
   routing, `0e8355a` resiliency, `7df7df5`/`146a8fe` vision + report), plus the failure alarm
-  (`e4cb714`). `OncaQaPipeline` (`infra/qa_pipeline.py`, container Lambda `onca-qa-runner`,
+  (`e4cb714`). `OncaQaPipeline` (`infra/qa_pipeline_stack.py`, container Lambda `onca-qa-runner`,
   code in `qa_pipeline/`) runs nightly at 06:00 UTC and succeeded every night from 2026-10-19
   to 2026-10-31. Differences from the text below:
   - The fire-and-forget post-deploy `StartExecution` from `buildspec.yml` was never wired.

@@ -68,7 +68,7 @@ the QA personas. See the module's docstring for the full account.
 
 ## `OncaQaPipeline` infra (#127)
 
-Deployed as its own stack, `OncaQaPipelineStack` (`infra/qa_pipeline.py`) — separate from
+Deployed as its own stack, `OncaQaPipelineStack` (`infra/qa_pipeline_stack.py`) — separate from
 `OncaPrototypeStack`, own IAM role, own failure domain. Two-phase because no box that runs
 `cdk deploy` for this repo has a usable local Docker daemon (WSL without the Docker Desktop
 integration active) — the image can only be built by CodeBuild (privileged mode,
