@@ -81,3 +81,17 @@ def test_dou_outage_is_raised_not_read_as_no_mergers():
     with pytest.raises(dou.DouUnavailable):
         cade.fetch_atos(fetcher=gone)
     assert cade.fetch_atos(fetcher=lambda: (_ for _ in ()).throw(ValueError("flaky"))) == []
+
+
+def test_a_redirected_act_page_keeps_the_merger_acts():
+    """#436: one act page that redirects ends the text downloads, not CADE's run."""
+    from src.ingest import dou
+    asked = []
+
+    def act(url):
+        asked.append(url)
+        raise dou.DouUnavailable("DOU redirected (HTTP 302) to www.in.gov.br/aviso")
+    raw = [dict(r, text=r["text"]) for r in _RAW]
+    atos = cade.fetch_atos(fetcher=lambda: raw, act_fetcher=act)
+    assert len(asked) == 1
+    assert len(atos) == 2                                    # both mergers, from their snippets

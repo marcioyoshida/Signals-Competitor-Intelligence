@@ -52,7 +52,8 @@ def _run(monkeypatch, env: dict[str, str] | None = None, after=None):
     def rec(name, ret):
         def f(*a, **k):
             calls.append(json.dumps([name, [_plain(x) for x in a],
-                                     {kk: _plain(v) for kk, v in sorted(k.items())}],
+                                     {kk: ("<deadline>" if kk == "deadline" else _plain(v))
+                                      for kk, v in sorted(k.items())}],   # #436: a clock value
                                     sort_keys=True, default=repr))
             return ret(*a, **k) if callable(ret) else ret
         return f

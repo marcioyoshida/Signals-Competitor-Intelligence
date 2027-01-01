@@ -40,6 +40,10 @@ def _dou_with_stats(recs: list) -> list:
         from src.ingest import source_health
 
         st = dict(_dou.LAST_STATS or {})
+        if st.get("partial"):
+            _HEALTH_WARNING[DOU_HEALTH_LABEL] = (
+                f"partial ({st['partial']}): {len(recs)} acts kept, "
+                f"{st.get('skipped_terms', 0)} term(s) not searched")[:300]
         sat_recs = st.get("saturated") or []
         sat = list(dict.fromkeys(x["term"] for x in sat_recs))
         # #199: a truncation leaving ≤ SATURATION_WARN_DAYS of the lookback unfetched is a
@@ -70,13 +74,30 @@ def _dou_with_stats(recs: list) -> list:
     return recs
 
 
+# #436: a source that finished knowingly incomplete (the DOU stopped at its budget) leaves a
+# warning here under its health label; _source_budget's own "ok" record carries it.
+_HEALTH_WARNING: dict[str, str] = {}
+DOU_HEALTH_LABEL = "Diário Oficial"
+
+
+def _stop_before(deadline: float, per_source: int, margin: int | None = None) -> float:
+    """#436: the monotonic time a source's own loop should stop starting work — its budget (the
+    per-source cap or the ingest deadline, whichever comes first) less a margin for what runs
+    after the fetch (classify, delta, store), so it returns its partial result in time."""
+    if margin is None:
+        margin = int(os.environ.get("ONCA_SOURCE_STOP_MARGIN_SEC", "20"))
+    now = time.monotonic()
+    return now + max(0.0, min(float(per_source), deadline - now) - margin)
+
+
 def _record_health(label: str, *, ok: bool, error: str | None = None,
                    idle: bool = False) -> None:
     """#76: best-effort per-source run telemetry into the source-health ledger. Never raises."""
+    warning = _HEALTH_WARNING.pop(label, None)
     try:
         from src.ingest import source_health
 
-        source_health.record(label, ok=ok, error=error, idle=idle)
+        source_health.record(label, ok=ok, error=error, idle=idle, warning=warning)
     except Exception:  # pragma: no cover - telemetry must never affect ingestion
         pass
 
@@ -1306,7 +1327,8 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         "dou": lambda: (_dou_with_stats(dou.fetch_dou(
                             dou_terms, lookback_days=dou_lookback, topic_terms=dou_topics,
                             topic_organs=dou_topic_organs, max_topic_terms=dou_max_topics,
-                            known_instruments=dou_known))
+                            known_instruments=dou_known,
+                            deadline=_stop_before(deadline, per_source)))
                         if (dou_terms or dou_topics) else []),
         "cade": lambda: cade.map_to_entities(
             cade.fetch_atos(lookback_days=_cade_lookback), resolver=_resolve_entities),

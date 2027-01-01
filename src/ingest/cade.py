@@ -119,7 +119,13 @@ def fetch_atos(
         full_text = bool(act.get("full_text"))
         if not full_text and act.get("url") and n_full_text < FULL_TEXT_MAX_PER_RUN:
             n_full_text += 1
-            body = dou.extract_act_text(fetch_act(act["url"]))
+            try:
+                page = fetch_act(act["url"])
+            except dou.DouUnavailable as exc:
+                # #436: an act page that redirects ends the downloads, not the run
+                print(f"Warning: CADE act text stopped, snippets kept: {exc}")
+                n_full_text, page = FULL_TEXT_MAX_PER_RUN, ""
+            body = dou.extract_act_text(page)
             if body:
                 blob = _clean(f"{act.get('title') or ''} {body}")
                 full_text = True

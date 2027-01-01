@@ -1193,3 +1193,41 @@ def test_dou_saturation_bands_by_missing_days(monkeypatch):
     monkeypatch.setattr(_dou, "LAST_STATS", {"saturated": [{"term": "BB", "missing_days": 9}]})
     lambda_port._dou_with_stats([])
     assert sh.ledger()["DOU saturation"]["last_error"] == "1 saturated: BB"
+
+
+def test_a_partial_dou_run_is_a_warning_on_its_health_row(monkeypatch):
+    """#436: the DOU stopped at its budget → "Diário Oficial" is ok with a warning, not ok-silent
+    and not failed; the next run with no partial clears it."""
+    from src.ingest import dou as _dou
+    from src.ingest import source_health as sh
+    import time as _time
+
+    sh.reset()
+    monkeypatch.setattr(_dou, "LAST_STATS", {"partial": "budget", "skipped_terms": 12})
+    with lambda_port._source_budget(lambda_port.DOU_HEALTH_LABEL, _time.monotonic() + 60, 30):
+        lambda_port._dou_with_stats([{"id": "a"}, {"id": "b"}])
+    rec = sh.ledger()[lambda_port.DOU_HEALTH_LABEL]
+    assert rec["last_error"] is None
+    assert rec["last_warning"] == "partial (budget): 2 acts kept, 12 term(s) not searched"
+    monkeypatch.setattr(_dou, "LAST_STATS", {})
+    with lambda_port._source_budget(lambda_port.DOU_HEALTH_LABEL, _time.monotonic() + 60, 30):
+        lambda_port._dou_with_stats([])
+    assert sh.ledger()[lambda_port.DOU_HEALTH_LABEL]["last_warning"] is None
+
+
+def test_the_dou_stops_before_its_budget_with_room_to_finish(monkeypatch):
+    monkeypatch.setattr(lambda_port.time, "monotonic", lambda: 1000.0)
+    assert lambda_port._stop_before(5000.0, 180, margin=20) == 1160.0     # per-source cap first
+    assert lambda_port._stop_before(1100.0, 180, margin=20) == 1080.0     # ingest deadline first
+    assert lambda_port._stop_before(1010.0, 180, margin=20) == 1000.0     # never in the past
+
+
+def test_the_dou_fetch_is_given_a_deadline():
+    src = (Path(__file__).resolve().parents[1] / "src/ingest/lambda_port.py").read_text()
+    call = src[src.index('"dou": lambda: (_dou_with_stats(dou.fetch_dou('):][:500]
+    assert "deadline=_stop_before(deadline, per_source)" in call
+
+
+def test_the_dou_health_label_is_the_sources_label():
+    from src.ingest import registry
+    assert next(s for s in registry.SOURCES if s.id == "dou").label == lambda_port.DOU_HEALTH_LABEL

@@ -15,7 +15,13 @@ first run seeds baseline. Best-effort scrape — degrades to [] on any parse iss
 the site itself is gone: a redirect off www.in.gov.br, or a run whose every page lacks the
 results block, raises ``DouUnavailable`` so source health shows an error, not "ok, 0 acts".
 Since 2026-11-25 every in.gov.br path 302s to www.gov.br/imprensanacional ("Busca do DOU em
-manutenção temporária"); gov.br's terms forbid robots, so a redirect is never followed.
+manutenção temporária"); gov.br's terms forbid robots, so a redirect OFF the site is never
+followed. A redirect that stays on www.in.gov.br (robots.txt allows every path) is followed, up
+to two hops: from 2026-12-25 one of those ended 20 of 21 runs with no acts at all.
+
+A failed act-text download never drops the run (#436): the act keeps its search snippet and the
+run asks for no more texts. ``deadline`` stops new queries and downloads before the source's
+budget ends, so the acts found so far are returned; ``LAST_STATS["partial"]`` says why.
 """
 from __future__ import annotations
 
@@ -39,13 +45,36 @@ class DouUnavailable(RuntimeError):
     www.in.gov.br (never followed — gov.br forbids robots) or a run with no results block."""
 
 
+SITE_HOST = "www.in.gov.br"
+MAX_SITE_HOPS = 2          # redirects followed while they stay on SITE_HOST
+_REDIRECT_LOG_MAX = 3      # same-site redirects printed per run (path only, to learn the pattern)
+_redirects_logged = [0]
+
+
+def _path(url: str) -> str:
+    return (urllib.parse.urlparse(url).path or "/")[:90]
+
+
 def _get(url: str, *, params: Any = None, timeout: float = 30) -> requests.Response:
-    """GET on www.in.gov.br only. A redirect is never followed; it raises DouUnavailable."""
+    """GET on www.in.gov.br only. A redirect that stays on www.in.gov.br is followed (at most
+    ``MAX_SITE_HOPS``); one off the site, or one more hop, raises DouUnavailable unfollowed."""
     resp = requests.get(url, params=params, timeout=timeout, headers=_UA, allow_redirects=False)
-    if 300 <= resp.status_code < 400:
+    here = getattr(resp, "url", None) or url
+    hops = 0
+    while 300 <= resp.status_code < 400:
         loc = resp.headers.get("Location") or ""
-        raise DouUnavailable(f"DOU redirected (HTTP {resp.status_code}) to "
-                             f"{urllib.parse.urlparse(loc).hostname or loc or '?'}")
+        nxt = urllib.parse.urljoin(here, loc) if loc else ""
+        p = urllib.parse.urlparse(nxt)
+        on_site = bool(loc) and p.scheme == "https" and p.hostname == SITE_HOST
+        if not on_site or hops >= MAX_SITE_HOPS:
+            where = (p.hostname or loc or "?") + (_path(nxt) if on_site else "")
+            raise DouUnavailable(f"DOU redirected (HTTP {resp.status_code}) to {where}")
+        if _redirects_logged[0] < _REDIRECT_LOG_MAX:
+            _redirects_logged[0] += 1
+            print(f"Info: DOU redirect within {SITE_HOST} (HTTP {resp.status_code}): "
+                  f"{_path(here)} -> {_path(nxt)}")
+        resp = requests.get(nxt, timeout=timeout, headers=_UA, allow_redirects=False)
+        here, hops = getattr(resp, "url", None) or nxt, hops + 1
     return resp
 DEFAULT_LOOKBACK_DAYS = 30
 # #173/#174: "todos" is the ONLY section value whose results include the EXTRA editions
@@ -153,6 +182,7 @@ def fetch_dou(
     known_instruments: dict[str, list[str]] | None = None,
     page_size: int = PAGE_SIZE,
     max_pages: int = MAX_PAGES_PER_QUERY,
+    deadline: float | None = None,
 ) -> list[dict[str, Any]]:
     """Return recent DOU acts mentioning any of ``terms`` (competitor names, quoted-phrase
     search) or any ``topic_terms`` ({phrase: [industry slugs]}).
@@ -177,14 +207,31 @@ def fetch_dou(
 
     Paging (#191): each query asks for ``page_size`` results; a full page still inside the
     lookback is walked back by date window up to ``max_pages`` pages. ``LAST_STATS`` holds the
-    run's query/page counts and the terms still saturated at the page limit."""
+    run's query/page counts and the terms still saturated at the page limit.
+
+    ``deadline`` (#436, a ``time.monotonic()`` value): past it, no new query or act download
+    starts and the acts found so far are returned, with ``LAST_STATS["partial"]`` set."""
     today = today or dt.date.today()
+    _redirects_logged[0] = 0
     cutoff = today - dt.timedelta(days=lookback_days)
     raw_fetch = fetcher or _fetch_query
     probe = {"pages": 0, "blocks": 0}
 
+    halt = {"queries": False, "texts": False}   # #436: stop asking, keep what was found
+
+    def late() -> bool:
+        if halt["queries"]:
+            return True
+        if deadline is None or time.monotonic() < deadline:
+            return False
+        halt["queries"] = True
+        stats.setdefault("partial", "budget")
+        return True
+
     def fetch(term: str, section: str, exact_date_: str) -> str:
         """``raw_fetch``, counting pages that came back and those that are search results."""
+        if late():
+            return ""
         page_ = raw_fetch(term, section, exact_date_)
         if page_:
             probe["pages"] += 1
@@ -288,9 +335,19 @@ def fetch_dou(
 
     def _run(plan_: list[tuple[str, bool]]) -> None:
         for term, is_topic in plan_:
+            if late():
+                stats["skipped_terms"] = stats.get("skipped_terms", 0) + 1
+                continue
             got = False
             for section in sections:
-                page_recs, got_ = _pages(term, section, literal=not is_topic)
+                try:
+                    page_recs, got_ = _pages(term, section, literal=not is_topic)
+                except DouUnavailable as exc:
+                    if not by_id:
+                        raise      # nothing answered yet: the site is gone (#415)
+                    halt["queries"] = True
+                    stats.setdefault("partial", f"search: {exc}")
+                    break
                 got = got or got_
                 for rec in page_recs:
                     date = _parse_date(rec.get("date"))
@@ -327,8 +384,11 @@ def fetch_dou(
 
     def _finish() -> list[dict[str, Any]]:
         out_ = sorted(by_id.values(), key=lambda r: r.get("date") or "", reverse=True)
-        if full_text:
-            _attach_full_text(out_, act_fetcher or _fetch_act)
+        if full_text and not halt["texts"]:
+            why = _attach_full_text(out_, act_fetcher or _fetch_act, should_stop=late)
+            if why:
+                halt["texts"] = True
+                stats.setdefault("partial", why)
         if classify:
             from src.ingest import federal_acts
 
@@ -444,9 +504,14 @@ def _full(page: str, recs: list[dict[str, Any]], page_size: int) -> bool:
     return n >= page_size
 
 
-def _attach_full_text(recs: list[dict[str, Any]], fetch_act: Callable[[str], str]) -> None:
+def _attach_full_text(recs: list[dict[str, Any]], fetch_act: Callable[[str], str],
+                      should_stop: Callable[[], bool] | None = None) -> str | None:
     """Replace the search snippet with the act's full text for sector-wide normative acts
-    (``FULL_TEXT_ORGANS``), capped per run. Best-effort: on failure the snippet stays."""
+    (``FULL_TEXT_ORGANS``), capped per run. Best-effort: on failure the snippet stays.
+
+    #436: a DouUnavailable on an act page ends the downloads, not the run: every act keeps at
+    least its snippet. Returns why the downloads stopped early ("budget" or the redirect),
+    else None."""
     def _rank(r: dict[str, Any]) -> int | None:
         org = r.get("organ") or ""
         do1 = str(r.get("section") or "").upper().startswith("DO1")
@@ -469,11 +534,19 @@ def _attach_full_text(recs: list[dict[str, Any]], fetch_act: Callable[[str], str
         r = recs[i]
         if n >= FULL_TEXT_MAX_PER_RUN:
             break
-        body = extract_act_text(fetch_act(r["url"]))
+        if should_stop is not None and should_stop():
+            return "budget"
+        try:
+            page = fetch_act(r["url"])
+        except DouUnavailable as exc:
+            print(f"Warning: DOU act text stopped after {n} download(s), snippets kept: {exc}")
+            return f"act text: {exc}"
+        body = extract_act_text(page)
         n += 1
         if body:
             r["text"] = body[:20000]
             r["full_text"] = True
+    return None
 
 
 def extract_act_text(page: str) -> str:

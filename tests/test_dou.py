@@ -80,6 +80,7 @@ def test_failed_fetches_alone_stay_an_empty_run():
 class _Resp:
     def __init__(self, code, location="", text=""):
         self.status_code, self.headers, self.text = code, {"Location": location}, text
+        self.url = None
 
 
 def test_a_redirect_off_in_gov_br_is_never_followed_and_stops_the_run(monkeypatch):
@@ -98,16 +99,106 @@ def test_a_redirect_off_in_gov_br_is_never_followed_and_stops_the_run(monkeypatc
     assert all(c["allow_redirects"] is False for c in calls)
 
 
-def test_a_redirected_act_page_stops_the_run_too(monkeypatch):
-    """Search still answers but the act pages redirect: never read gov.br as the act's text."""
-    import pytest
+def test_a_redirected_act_page_keeps_the_acts_with_their_snippets(monkeypatch):
+    """Search still answers but the act pages leave the site: gov.br is never read as the act's
+    text, and the acts already found stay (#436: before, the run returned nothing)."""
     page = _html([_item("decreto-1", "DECRETO Nº 1", "Atos do Poder Executivo", "16/12/2026",
                         content="... X ...")])
-    monkeypatch.setattr(dou.requests, "get",
-                        lambda url, **kw: _Resp(302, "https://www.gov.br/imprensanacional/pt-br"))
-    with pytest.raises(dou.DouUnavailable):
-        dou.fetch_dou(["X"], organs=[], today=dt.date(2026, 12, 18), pause_sec=0, classify=False,
-                      fetcher=lambda t, s, e: page)
+    calls = []
+    monkeypatch.setattr(dou.requests, "get", lambda url, **kw: (
+        calls.append(url) or _Resp(302, "https://www.gov.br/imprensanacional/pt-br")))
+    acts = dou.fetch_dou(["X"], organs=[], today=dt.date(2026, 12, 18), pause_sec=0,
+                         classify=False, fetcher=lambda t, s, e: page)
+    assert [a["id"] for a in acts] == ["dou:decreto-1"] and not acts[0].get("full_text")
+    assert len(calls) == 1                                   # one act page asked, then stop
+    assert "www.gov.br" in dou.LAST_STATS["partial"]
+
+
+# --- 2026-12-25 → 2027-01-01: a redirect WITHIN www.in.gov.br ended 20 of 21 runs with no acts --
+class _Hop(_Resp):
+    def __init__(self, code, location="", text="", url=""):
+        super().__init__(code, location, text)
+        self.url = url
+
+
+def test_a_redirect_within_in_gov_br_is_followed(monkeypatch, capsys):
+    calls = []
+
+    def fake_get(url, **kw):
+        calls.append((url, kw["allow_redirects"]))
+        if url.endswith("/old-slug"):
+            return _Hop(302, "/web/dou/-/new-slug", url=url)
+        return _Hop(200, text='<div class="texto-dou"><p>corpo</p></div>\n</div>', url=url)
+    monkeypatch.setattr(dou.requests, "get", fake_get)
+    assert dou.extract_act_text(dou._fetch_act("https://www.in.gov.br/web/dou/-/old-slug")) == "corpo"
+    assert calls == [("https://www.in.gov.br/web/dou/-/old-slug", False),
+                     ("https://www.in.gov.br/web/dou/-/new-slug", False)]
+    assert "/web/dou/-/old-slug -> /web/dou/-/new-slug" in capsys.readouterr().out
+
+
+def test_a_same_site_redirect_loop_stops_and_names_the_path(monkeypatch):
+    import pytest
+    calls = []
+    monkeypatch.setattr(dou.requests, "get", lambda url, **kw: (
+        calls.append(url) or _Hop(302, "https://www.in.gov.br/aviso", url=url)))
+    with pytest.raises(dou.DouUnavailable, match=r"www\.in\.gov\.br/aviso"):
+        dou._fetch_act("https://www.in.gov.br/web/dou/-/x")
+    assert len(calls) == 1 + dou.MAX_SITE_HOPS
+
+
+def test_an_http_or_other_host_redirect_is_not_followed(monkeypatch):
+    import pytest
+    for loc in ("http://www.in.gov.br/web/dou/-/x", "https://in.gov.br.example.com/x"):
+        calls = []
+        monkeypatch.setattr(dou.requests, "get", lambda url, **kw: (
+            calls.append(url) or _Hop(302, loc, url=url)))
+        with pytest.raises(dou.DouUnavailable):
+            dou._fetch_act("https://www.in.gov.br/web/dou/-/x")
+        assert len(calls) == 1
+
+
+def test_a_search_redirect_after_acts_were_found_returns_them():
+    hit = _html([_item("portaria-susep-1", "PORTARIA SUSEP 1", SUSEP, "16/12/2026",
+                       content="... A ...")])
+
+    def fetcher(t, s, e):
+        if t == "A":
+            return hit
+        raise dou.DouUnavailable("DOU redirected (HTTP 302) to www.gov.br")
+    acts = dou.fetch_dou(["A", "B", "C"], today=dt.date(2026, 12, 18), pause_sec=0,
+                         classify=False, full_text=False, fetcher=fetcher)
+    assert [a["id"] for a in acts] == ["dou:portaria-susep-1"]
+    assert dou.LAST_STATS["partial"].startswith("search:")
+    assert dou.LAST_STATS["skipped_terms"] == 1              # C was never asked
+
+
+def test_the_deadline_stops_new_queries_and_keeps_the_acts(monkeypatch):
+    """#436: past the deadline nothing new starts; what was found is returned, marked partial."""
+    clock = [100.0]
+    monkeypatch.setattr(dou.time, "monotonic", lambda: clock[0])
+    asked = []
+
+    def fetcher(t, s, e):
+        asked.append(t)
+        clock[0] += 10                                       # each query takes 10 s
+        return _html([_item(f"p-{t}", f"PORTARIA {t}", SUSEP, "16/12/2026", content=f"... {t} ...")])
+    acts = dou.fetch_dou(["A", "B", "C", "D"], today=dt.date(2026, 12, 18), pause_sec=0,
+                         classify=False, full_text=False, fetcher=fetcher, deadline=115.0)
+    assert asked == ["A", "B"]
+    assert {a["id"] for a in acts} == {"dou:p-A", "dou:p-B"}
+    assert dou.LAST_STATS["partial"] == "budget" and dou.LAST_STATS["skipped_terms"] == 2
+
+
+def test_the_deadline_stops_act_downloads_too(monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(dou.time, "monotonic", lambda: clock[0])
+    recs = [{"id": f"lc{i}", "organ": LEGIS, "section": "DO1", "url": f"u{i}"} for i in range(3)]
+
+    def fetch(u):
+        clock[0] += 10
+        return '<div class="texto-dou"><p>corpo</p></div>\n</div>'
+    why = dou._attach_full_text(recs, fetch, should_stop=lambda: clock[0] >= 15)
+    assert why == "budget" and [bool(r.get("full_text")) for r in recs] == [True, True, False]
 
 
 # --- #173/#174: the 2026-09-25 online-betting ban (MP 1.394) must be visible -----------------------
